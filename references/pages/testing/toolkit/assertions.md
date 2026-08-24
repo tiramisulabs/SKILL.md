@@ -170,7 +170,8 @@ Object.assign(bot.client, {
 ### Recipe 6 — Simulate Discord REST failures
 `bot.rest.fail` throws a faithful `SeyfertError` (same `code`/`metadata` a production `catch` sees), not a bespoke mock. Exercise your error handling against the real shape.
 ```ts
-import { DiscordErrors, Routes, SeyfertError } from '@slipher/testing';
+import { SeyfertError } from 'seyfert'; // core Seyfert, not the toolkit
+import { DiscordErrors, Routes } from '@slipher/testing';
 
 bot.rest.fail(Routes.ban, DiscordErrors.MissingPermissions);          // 403 / 50013
 bot.rest.fail(Routes.createMessage, { status: 429, retryAfter: 5 });  // raw shape

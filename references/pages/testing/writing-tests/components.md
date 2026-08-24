@@ -46,7 +46,7 @@ External toolkit APIs (from `@slipher/testing`, NOT in core Seyfert — doc-auth
 - `createMockBot({ commands: [...] })` → disposable bot (`await using`).
 - `bot.slash({ name })`, `bot.clickButton(customId, opts?)`, `bot.selectMenu(customId, values, opts?)`, `bot.lastSentMessage()`.
 - Dispatch options: `{ source }` (message object or id; defaults to `lastSentMessage()`), `{ componentType }` (`'user' | 'role' | 'mentionable' | 'channel'` for entity selects), `{ resolved }` (raw payload override).
-- `selectMenuInteraction()` + `dispatchInteraction()` for a `ComponentCommand` select path with no collector.
+- `selectMenuInteraction()` (a package export) + `bot.dispatchInteraction(payload)` (a `MockBot` method, NOT an export) for a `ComponentCommand` select path with no collector.
 - Every dispatch defaults to a single test user, so per-user state correlates across calls.
 
 ## Code Examples (verified)
@@ -114,7 +114,7 @@ export class SettingsCommand extends Command {
     await ctx.write({ content: 'Choose', components: [new ActionRow<StringSelectMenu>().addComponents(menu)] });
     const message = await ctx.fetchResponse();
     message.createComponentCollector().run('settings/theme', async interaction => {
-      // interaction.values is string[]
+      if (!interaction.isStringSelectMenu()) return; // narrow the union to read the typed values array
       await interaction.update({ content: `Theme set to ${interaction.values[0]}` });
     });
   }
@@ -163,7 +163,7 @@ export default class ConfirmButton extends ComponentCommand {
 
 ```ts
 // tests/confirm.test.ts — no collector: build the interaction and dispatch it directly
-import { createMockBot, selectMenuInteraction, dispatchInteraction } from '@slipher/testing'; // external
+import { createMockBot, selectMenuInteraction } from '@slipher/testing'; // external; dispatch raw payloads with bot.dispatchInteraction(...)
 import { expect, test } from 'vitest';
 
 test('confirm button updates the message', async () => {
@@ -205,7 +205,7 @@ await interaction.update({ content: 'Got it' });
   user/channel. Pass `{ componentType: 'role' }` (etc.); ids resolve against seeded world entities.
 - **No-collector handlers** (`ComponentCommand`) are reached by the same `clickButton`/`selectMenu`
   dispatch as collectors — they go through the real component handler. For a raw payload assertion,
-  build it with `selectMenuInteraction()` and feed `dispatchInteraction()`.
+  build it with `selectMenuInteraction()` and feed it to `bot.dispatchInteraction(payload)` — a `MockBot` method, not a package export.
 
 ## Doc vs Source Corrections
 

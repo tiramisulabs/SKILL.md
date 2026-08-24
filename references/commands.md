@@ -73,7 +73,7 @@ Factories (root exports), each returns input + `as const` typed `type`:
 - v5: autocomplete `respond()` values are typed to the option type — numeric options reject string values.
 
 ```ts
-import { Options, createStringOption, createIntegerOption, createChannelOption, Command, ChannelType, type CommandContext } from 'seyfert';
+import { Options, createStringOption, createIntegerOption, createChannelOption, Command, ChannelType, type CommandContext, type OKFunction } from 'seyfert';
 
 const options = {
   // KEYS MUST BE LOWERCASE (compile-time). { Query: ... } is a type error.
@@ -83,7 +83,7 @@ const options = {
   ] as const }),
   amount: createIntegerOption({
     description: 'n', min_value: 1,
-    value: ({ value }, ok, fail) => (value > 0 ? ok(value * 2) : fail('must be positive')),
+    value: ({ value }, ok: OKFunction<number>, fail) => (value > 0 ? ok(value * 2) : fail('must be positive')),
   }),
   target: createChannelOption({ description: 'where', channel_types: [ChannelType.GuildText] as const }),
 } as const;
@@ -415,12 +415,12 @@ client.setServices({ langs: { default: 'en', preferGuildLocale: true } });
 
 ## Extending context
 
-`extendContext(cb)` (identity helper) + `new Client({ context })`; `cb` receives the wide interaction/message union (narrow before use), returns a plain object `Object.assign`-ed onto every context **synchronously**. Type it by augmenting `interface ExtendContext` in `declare module 'seyfert'`. Both runtime option AND augmentation are required. Plugins' `createPlugin({ ctx })` feed the same `ctx.*` surface and are auto-typed (no manual augmentation).
+`extendContext(cb)` (identity helper) + `new Client({ context })`; `cb` receives the wide interaction/message union — `.user` is present on EVERY arm (`BaseMessage.user` is a getter that returns `this.author`, `src/structures/Message.ts:74`), so narrow only before touching arm-specific members (`.options`, `.data`, `.values`, `.author`), returns a plain object `Object.assign`-ed onto every context **synchronously**. Type it by augmenting `interface ExtendContext` in `declare module 'seyfert'`. Both runtime option AND augmentation are required. Plugins' `createPlugin({ ctx })` feed the same `ctx.*` surface and are auto-typed (no manual augmentation).
 
 ```ts
 import { Client, extendContext } from 'seyfert';
 const context = extendContext(interaction => ({
-  actorId: 'user' in interaction ? interaction.user.id : interaction.author.id,
+  actorId: interaction.user.id, // every member of the union (Message included) exposes .user
 }));
 const client = new Client({ context });
 declare module 'seyfert' { interface ExtendContext { actorId: string } }

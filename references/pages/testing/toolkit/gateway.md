@@ -150,7 +150,7 @@ import { expect, test, vi } from 'vitest';
 
 const alerted = vi.fn();
 const shardDown = createEvent({
-  data: { name: 'SHARD_DISCONNECT' },
+  data: { name: 'shardDisconnect' }, // camelCase key; SHARD_DISCONNECT is the raw hook name
   run(data) {
     alerted(data.shardId);
   },
@@ -212,4 +212,4 @@ test('joinVoice sends an op-4 VoiceStateUpdate on the guild shard', async () => 
 
 - Use this page when writing unit/integration tests that drive gateway-facing logic (event handlers, presence logic, outbound `gateway.send`, shard-lifecycle/infra code) without a live connection. It pairs with `@slipher/testing`'s `createMockBot`.
 - For testing INTERACTION-driven logic (commands/components/modals) instead of gateway dispatch, see the sibling testing/toolkit pages — this one is specifically the gateway/world surface.
-- Drive shard infra via Recipe B: simulate hooks -> wrapped callbacks -> `SHARD_DISCONNECT` / `SHARD_RECONNECT` events. Register those events on the mock bot to assert your reconnect/alerting logic.
+- Drive shard infra via Recipe B: simulate hooks -> wrapped callbacks -> `SHARD_DISCONNECT` / `SHARD_RECONNECT` events. Register those events on the mock bot with their camelCase `createEvent` keys (`'shardDisconnect'` / `'shardReconnect'`; the UPPER_SNAKE names are the raw hook names seyfert fires internally) to assert your reconnect/alerting logic.

@@ -105,7 +105,7 @@ test('replies to !ping', async () => {
   await bot.emit('MESSAGE_CREATE', rawPingMessagePayload); // content: '!ping'
 
   // Read the reply back from the channel's world state.
-  const channel = bot.world.query.channel({ channelId: rawPingMessagePayload.channel_id });
+  const channel = bot.world.query.channel({ id: rawPingMessagePayload.channel_id });
   expect(channel?.lastMessage?.content).toBe('Pong!');
 });
 ```

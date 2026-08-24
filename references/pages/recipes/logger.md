@@ -116,7 +116,7 @@ import { LogLevels } from 'seyfert';
 
 // Crank up detail while debugging an incident:
 client.logger.level = LogLevels.Debug;
-client.logger.debug('cache snapshot', client.cache.guilds?.count('*'));
+client.logger.debug('cache snapshot', client.cache.guilds?.count());
 
 // Silence a noisy subsystem temporarily:
 client.logger.active = false;

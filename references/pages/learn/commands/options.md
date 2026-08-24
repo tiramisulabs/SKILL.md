@@ -178,13 +178,13 @@ class Move extends Command {
 
 ```ts
 import { Options, createIntegerOption, Command, type CommandContext } from 'seyfert';
-import type { OnOptionsReturnObject } from 'seyfert';
+import type { OnOptionsReturnObject, OKFunction } from 'seyfert';
 
 const options = {
     amount: createIntegerOption({
         description: 'Positive number, stored doubled',
         // data.value is `number` here
-        value: ({ value }, ok, fail) => {
+        value: ({ value }, ok: OKFunction<number>, fail) => {
             if (value <= 0) return fail('Must be positive');
             return ok(value * 2); // ctx.options.amount becomes the doubled value
         },
@@ -233,7 +233,7 @@ The remaining factories (`createNumberOption`, `createBooleanOption`, `createUse
 - `as const` on `choices` (and `channel_types`) is what gives you the literal value union in `ctx.options`. Without it you get the wide `string`/`number`/`ChannelType` type. The MDX omits `as const` on the integer-choices example — add it for the same inference the string example gets.
 - Autocomplete value types are bound to the option type in v5: a numeric option's `respond([...])` rejects `{ value: 'four' }`; map to a `number`. `getInput()` is ALWAYS a string regardless of option type (it's the raw focused text) — convert with `Number(...)` when filtering numeric suggestions.
 - `choices` and `autocomplete` are mutually exclusive per Discord — set one, not both, on a single option.
-- `value()`'s `data.value` is the RAW resolved value before your transform. `ok(x)` replaces the stored value with `x` (its type flows into `ctx.options`); `fail('msg')` rejects and dispatches `onOptionsError(ctx, metadata)`. For prefix/text commands, `metadata[name].parseError` carries a typed `MessageCommandOptionErrors` tuple; slash commands populate `value`/`failed` only.
+- `value()`'s `data.value` is the RAW resolved value before your transform. `ok(x)` replaces the stored value with `x`, but the type that reaches `ctx.options` is taken from the ANNOTATION on the callback's second parameter, not from `x`: write `value: (data, ok: OKFunction<T>, fail) => ...` (`OKFunction` is root-exported from `'seyfert'`) — `ValueCallback` declares `ok: OKFunction<I>` and binds `I` only from that annotation (`src/commands/applications/options.ts:78-96`), so an un-annotated `ok` leaves `ctx.options.<name>` untyped; `fail('msg')` rejects and dispatches `onOptionsError(ctx, metadata)`. For prefix/text commands, `metadata[name].parseError` carries a typed `MessageCommandOptionErrors` tuple; slash commands populate `value`/`failed` only.
 - Subcommand-based commands use the array overload: `@Options([SubA, SubB])` where each is a `SubCommand` class — not a record.
 - Channel options resolve to `ResolvedChannel`, NOT `AllChannels`. A resolved **guild** channel already carries `permissions: PermissionsBitField` (invoking user) and optional `appPermissions: PermissionsBitField` (the bot, sent only when the app's bot user is in the guild) — read them instead of fetching the channel and recomputing overwrites (`src/structures/channels.ts:784-800`, materialized in `channelFrom` at `:465-478`). `ctx.options.<channelOption>` is `CommandOptionChannel = ResolvedChannel<SeyfertChannelMap[C]>`, degraded to `MaybeResolvedChannel` (both fields optional) once `InferWithPrefix` is on (`chat.ts:46-50,59`); DM/GroupDM options carry neither field. The same type flows through `OptionResolver.getChannel` (`src/commands/optionresolver.ts:160-161`), `ModalSubmitInteraction`/`ModalContext.getChannels`, and `ChannelSelectMenuInteraction.channels`.
 

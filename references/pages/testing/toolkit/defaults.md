@@ -215,15 +215,17 @@ test('search autocomplete suggests tags', async () => {
 Read the resulting state through the world reader rather than poking the cache:
 
 ```ts
-import { createMockBot } from '@slipher/testing';
+import { createMockBot, mockWorld } from '@slipher/testing';
 import { expect, test } from 'vitest';
 import { GuildMemberAdd } from '../src/events/guildMemberAdd';
 
 test('welcome message on join', async () => {
-	await using bot = await createMockBot({ commands: [GuildMemberAdd] });
-	const guild = bot.world.registerGuild({ name: 'Lab' });
+	// registration happens on the WorldBuilder BEFORE the bot; bot.world is read-only
+	const world = mockWorld();
+	const guild = world.registerGuild({ name: 'Lab' });
+	await using bot = await createMockBot({ events: [GuildMemberAdd], world });
 
-	await bot.emit('GUILD_MEMBER_ADD', rawMemberPayload, { allowNoHandler: true });
+	await bot.emit('GUILD_MEMBER_ADD', rawMemberPayload); // the registered handler runs — no allowNoHandler needed
 
 	const channel = bot.world.query.channel({ guildId: guild.id, name: 'welcome' });
 	expect(channel?.lastMessage?.content).toContain('Welcome');
@@ -256,9 +258,12 @@ Collectors only fire for the matching user. Bind an identity with `bot.actor(...
 the opener and the follow-up click come from the same member:
 
 ```ts
-const guild = bot.world.registerGuild();
-const channel = bot.world.registerChannel(guild.id);
-const aliceMember = bot.world.registerMember(guild.id, { nick: 'alice' });
+const world = mockWorld();
+const guild = world.registerGuild();
+const channel = world.registerChannel(guild.id);
+const aliceMember = world.registerMember(guild.id, { nick: 'alice' });
+
+await using bot = await createMockBot({ commands: [PollCommand], world });
 const alice = bot.actor({ member: aliceMember, guildId: guild.id, channel });
 
 const dispatch = alice.slash({ name: 'poll' });

@@ -120,7 +120,7 @@ import { Client, extendContext, ChatInputCommandInteraction } from 'seyfert';
 const context = extendContext((interaction) => {
   // Always-available basics live on the union.
   const base = {
-    userId: 'user' in interaction ? interaction.user.id : interaction.author.id,
+    userId: interaction.user.id,   // .user exists on EVERY arm — no guard needed
     guildId: interaction.guildId ?? null,
     requestedAt: Date.now(),
   };
@@ -144,8 +144,9 @@ declare module 'seyfert' {
 }
 ```
 
-Note: `interaction.author` (message arm) only exists when prefix commands are enabled, hence
-the `'user' in interaction` narrowing above.
+Note: `.user` is present on every arm (`BaseMessage.user` returns `this.author`,
+`src/structures/Message.ts:74`), so it needs no narrowing. It is `interaction.author` that is
+message-arm-only — guard that one, and only when prefix commands are enabled.
 
 ### 5. Owner / permission helpers and a per-dispatch id
 
@@ -159,7 +160,7 @@ import { randomUUID } from 'node:crypto';
 const OWNER_IDS = ['123456789012345678', '234567890123456789'] as const;
 
 const context = extendContext((interaction) => {
-  const actorId = 'user' in interaction ? interaction.user.id : interaction.author.id;
+  const actorId = interaction.user.id;   // present on every arm
   return {
     traceId: randomUUID(),
     isOwner: (OWNER_IDS as readonly string[]).includes(actorId),
@@ -253,8 +254,10 @@ callbacks with `Object.assign` into one merged context function
   `.author` without narrowing is a type error. Narrow with `instanceof`, `'field' in
   interaction`, or by checking the interaction type. (`BaseContext` `is*` guards narrow the
   built `ctx` later — they are not available inside the `context` callback.)
-- `ctx.author` vs `ctx.user`: inside the callback the message arm exposes `.author`, the
-  interaction arms expose `.user`. Guard with `'user' in interaction`.
+- `ctx.author` vs `ctx.user`: `.user` works on EVERY arm — `BaseMessage.user` is a getter that
+  returns `this.author` (`src/structures/Message.ts:74`), so `interaction.user.id` needs no
+  guard, and a `'user' in interaction ? interaction.user.id : interaction.author.id` ternary has
+  a dead else-branch. Only `.author` itself is message-arm-only; guard that one.
 - Prefer plugins (`ctx`/`client` maps) for app-wide reusable features — they get types, a
   lifecycle (`setup`/`teardown`), and compose safely. Use the bare `context` hook for one-off,
   app-local computed helpers.

@@ -53,7 +53,7 @@ test('ping replies with pong', async () => {
   // pass the command class + its options; ctx.run() drives the real run() body
   const ctx = mockCommandContext(PingCommand, { options: {} });
   await ctx.run();
-  expect(ctx.lastResponse()?.content).toBe('Pong!'); // recorded write/edit
+  expect(ctx.lastResponse()).toMatchObject({ content: 'Pong!' }); // recorded write/edit
 });
 ```
 

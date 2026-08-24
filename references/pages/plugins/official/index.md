@@ -176,7 +176,8 @@ import { RedisAdapter } from '@slipher/redis-adapter'; // external — verify
 
 const client = new Client();
 client.setServices({
-  cache: { adapter: new RedisAdapter({ /* redis opts */ }) },
+  // RedisAdapter.isAsync === true -> you MUST also `declare module 'seyfert' { interface InternalOptions { asyncCache: true } }`
+  cache: { adapter: new RedisAdapter({ redisOptions: { url: process.env.REDIS_URL } }) },
 });
 // Adapters go to cache/rest/gateway/server options — never the `plugins` array.
 ```

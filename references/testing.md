@@ -223,14 +223,14 @@ expect(t.content).toBe('timed out');
 ```
 
 **Decoupled** — opener `ctx.modal(modal)` (one-arg → `Promise<undefined>`, just opens) plus a
-registered `ModalCommand` (matched by `customId`, register via `createMockBot({ modals: [...] })`):
+registered `ModalCommand` (matched by `customId`, register via `createMockBot({ components: [...] })` — modal handlers share the `components` option; there is no `modals` option):
 ```ts
 import { ModalCommand, type ModalContext } from 'seyfert';
 export default class NicknameModal extends ModalCommand {
   customId = 'nickname-modal';                 // string OR RegExp
   async run(ctx: ModalContext) { await ctx.write({ content: `Nick set to ${ctx.getInputValue('nick', true)}` }); }
 }
-// bot = createMockBot({ commands: [NicknameCommand], modals: [NicknameModal] });
+// bot = createMockBot({ commands: [NicknameCommand], components: [NicknameModal] });
 // await bot.clickButton('open', { user }).fillModal('nickname-modal', { nick: 'Glorp' });
 ```
 

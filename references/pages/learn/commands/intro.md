@@ -8,7 +8,7 @@ Verification status: Source-verified against ./src (the authoritative Seyfert so
 
 ## Page Summary
 
-Commands are the primary entry point for a Seyfert bot. They are class-based: every top-level command extends `Command`, and each subcommand extends the abstract `SubCommand`. Configuration is done with TypeScript decorators (`@Declare`, plus `@Options`, `@Group`/`@Groups`, `@Middlewares`, `@AutoLoad`, `@Locales`). `@Declare` carries the command's metadata; `name` and `description` are mandatory for chat-input commands. The intro page focuses on the `@Declare` metadata surface; options/subcommands/middleware/groups have their own pages.
+Commands are the primary entry point for a Seyfert bot. They are class-based: a top-level chat-input command extends `Command`, a User/Message context-menu command extends the abstract `ContextMenuCommand` (example 2 below), and each subcommand extends the abstract `SubCommand`. Configuration is done with TypeScript decorators (`@Declare`, plus `@Options`, `@Group`/`@Groups`, `@Middlewares`, `@AutoLoad`, `@Locales`). `@Declare` carries the command's metadata; `name` and `description` are mandatory for chat-input commands. The intro page focuses on the `@Declare` metadata surface; options/subcommands/middleware/groups have their own pages.
 
 ## Key APIs (verified)
 
@@ -16,6 +16,7 @@ All of these are re-exported from the package root `'seyfert'` (via `src/command
 
 - `class Command extends BaseCommand` — `src/commands/applications/chat.ts:361`. Default `type = ApplicationCommandType.ChatInput`. Holds `groups`, `groupsAliases`, optional `run(context: CommandContext)`.
 - `abstract class SubCommand extends BaseCommand` — `chat.ts:408`. `type = ApplicationCommandOptionType.Subcommand`, optional `group`, and an `abstract run(context: CommandContext)` (subcommands MUST implement `run`).
+- `abstract class ContextMenuCommand` — `src/commands/applications/menu.ts:13`. The base for User/Message context-menu commands (example 2 below) — it does NOT extend `Command`. `type!` is REQUIRED non-null (`User | Message`, no default), `abstract run?(context: MenuCommandContext<any>)`, no options and no `description`.
 - `Declare(input)` decorator — `decorators.ts:195`. Accepts `CommandDeclareOptions`.
 - `DecoratorDeclareOptions` (the chat-input shape) — `decorators.ts:33`:
   - `name: string` (required)
@@ -84,13 +85,13 @@ export default class MyCommand extends Command {
 ### 2. Context-menu (User) command — `description` MUST be omitted
 
 ```ts
-import { Declare, Command, type MenuCommandContext, ApplicationCommandType, type UserCommandInteraction } from 'seyfert';
+import { Declare, ContextMenuCommand, type MenuCommandContext, ApplicationCommandType, type UserCommandInteraction } from 'seyfert';
 
 @Declare({
     name: 'My User Command',                 // not forced lowercase for menus
     type: ApplicationCommandType.User,
 })
-export default class MyUserCtx extends Command {
+export default class MyUserCtx extends ContextMenuCommand {
     async run(ctx: MenuCommandContext<UserCommandInteraction>) {
         await ctx.write({ content: `Target: ${ctx.target.username}` });
     }

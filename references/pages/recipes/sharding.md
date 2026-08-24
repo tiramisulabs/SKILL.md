@@ -24,13 +24,13 @@ Seyfert shards internally by default — a normal `Client` owns a `ShardManager`
   - `client.tellWorkers((worker, vars) => ..., vars) -> Promise<R[]>` — broadcasts to every worker (workerclient.ts:492).
   - `client.resumeShard(shardId, shardData)` (workerclient.ts:510).
   - `client.setServices(servicesOptions)` — wires `WorkerAdapter.postMessage` only when `options.postMessage` is set; otherwise the adapter talks to the manager via `parentPort`/`process.send` on its own (workerclient.ts:142-147).
-- `WorkerClientOptions` (workerclient.ts:646): `handlePayload?`, `sendPayloadToParent?` (default false), `postMessage?`, `gateway?`, `commands?`, `handleManagerMessages?`, `logger?` (via `BaseClientOptions`). `onShardDisconnect`/`onShardReconnect` are DEPRECATED — listen to the `SHARD_DISCONNECT`/`SHARD_RECONNECT` events instead (they can double-fire).
+- `WorkerClientOptions` (workerclient.ts:646): `handlePayload?`, `sendPayloadToParent?` (default false), `postMessage?`, `gateway?`, `commands?`, `handleManagerMessages?`, `logger?` (via `BaseClientOptions`). `onShardDisconnect`/`onShardReconnect` are DEPRECATED — listen to the `shardDisconnect`/`shardReconnect` events instead (they can double-fire). `SHARD_DISCONNECT`/`SHARD_RECONNECT` are the RAW hook export names (`src/events/hooks/custom.ts:36-42`); `ClientEvents` re-keys every hook through `CamelCase<X>` (`src/events/hooks/index.ts:25-27`), so `createEvent({ data: { name } })` only accepts the camelCase form.
 - `WorkerAdapter` — root import from `'seyfert'`. `new WorkerAdapter(client.workerData)` (src/cache/adapters/workeradapter.ts:9). Async (`isAsync = true`); proxies every cache method to the manager process; 60s timeout rejects with `SeyfertError('CACHE_TIMEOUT')` (workeradapter.ts:42).
 - `ShardManager` — root import from `'seyfert'` (src/index.ts:50); this is what a normal `Client.gateway` is. Extends `Map<number, Shard>`. Getters/methods (src/websocket/discord/sharder.ts): `latency`, `totalShards`, `calculateShardId(guildId)`, `setPresence(payload)`, `setShardPresence(shardId, payload)`, `joinVoice(...)`, `leaveVoice(guildId)`, `requestChannelInfo(guildId, fields)`, `forceIdentify(shardId)`, `disconnect(shardId, code?)`, `disconnectAll(code?)`, `resume(shardId, shardData)`.
 - `Shard` (the Map values, src/websocket/discord/shard.ts): `shard.ping()` (line 128), `shard.latency`, `shard.isOpen`, `shard.resumable`, `shard.id`.
   - `shard.latency` (and `client.gateway.latency` / `client.latency`) is `Number.POSITIVE_INFINITY` until the first heartbeat ACK, and the first heartbeat after `Hello` is jittered by `interval * Math.random()` (shard.ts:104-108,357-367) — a `ping` command run right after `botReady` can legitimately read `Infinity` for up to one full heartbeat interval. Guard with `Number.isFinite(latency)` before formatting it.
   - `ShardHeart.ackTimeout` is REMOVED from the exported `ShardHeart` interface (shard.ts:24-30): a missed ACK is caught on the next heartbeat tick, which closes with `ZombiedConnection` and reconnects with no delay (shard.ts:282-289). A non-resumable `InvalidSession` resets the session and reconnects instead of logging a fatal dead end (shard.ts:434-441).
-- Custom events: `SHARD_DISCONNECT` payload is `{ shardId, code, reason }`, `SHARD_RECONNECT` payload is `{ shardId }` (src/websocket/discord/shared.ts:13-21; hooks src/events/hooks/custom.ts). Also `WORKER_READY`, `WORKER_SHARDS_CONNECTED`, `GUILDS_READY`.
+- Custom events — the hook file exports SCREAMING_SNAKE names, but `createEvent({ data: { name } })` takes the **camelCase** key (`ClientEvents` re-maps every hook through `CamelCase<X>`, src/events/hooks/index.ts:25-27): `SHARD_DISCONNECT` -> `'shardDisconnect'`, payload `{ shardId, code, reason }`; `SHARD_RECONNECT` -> `'shardReconnect'`, payload `{ shardId }` (src/websocket/discord/shared.ts:13-21; hooks src/events/hooks/custom.ts). Also `WORKER_READY` -> `'workerReady'`, `WORKER_SHARDS_CONNECTED` -> `'workerShardsConnected'`, `GUILDS_READY` -> `'guildsReady'`.
 - `ParseClient<T>` + `SeyfertRegistry` (src/commands/applications/shared.ts; src/client/plugins/types.ts:32) — register the worker client type via module augmentation.
 - Exported types from `'seyfert'`: `WorkerData`, `WorkerManagerOptions`, `ShardManagerOptions`, `ShardData` (src/index.ts:51), `WorkerInfo`, `WorkerShardInfo` (src/index.ts:52).
 
@@ -98,14 +98,16 @@ await client.start();
 
 ### Inspecting shards on a normal `Client` (`client.gateway` is a `ShardManager`)
 ```ts
+import { PresenceUpdateStatus } from 'seyfert'; // `status` is the enum, not a string literal
+
 client.gateway.latency;                       // average gateway latency (ms)
 await client.gateway.get(shardId)?.ping();    // per-shard ping (Shard.ping)
 client.gateway.totalShards;                   // total shard count
 client.gateway.calculateShardId('guildId');   // which shard serves a guild
 
 // Set a presence on every shard, or one shard
-client.gateway.setPresence({ status: 'online', activities: [], afk: false, since: null });
-client.gateway.setShardPresence(0, { status: 'idle', activities: [], afk: false, since: null });
+client.gateway.setPresence({ status: PresenceUpdateStatus.Online, activities: [], afk: false, since: null });
+client.gateway.setShardPresence(0, { status: PresenceUpdateStatus.Idle, activities: [], afk: false, since: null });
 ```
 
 ### Inspecting shards inside a `WorkerClient` (NO `.gateway` here)
@@ -149,7 +151,7 @@ The `onShardDisconnect`/`onShardReconnect` constructor callbacks are deprecated.
 import { createEvent } from 'seyfert';
 
 export default createEvent({
-	data: { name: 'SHARD_DISCONNECT' },
+	data: { name: 'shardDisconnect' },
 	run(data, client) {
 		// data: { shardId: number; code: number; reason: string }
 		client.logger.warn(`Shard #${data.shardId} disconnected (${data.code}): ${data.reason}`);
@@ -162,7 +164,7 @@ export default createEvent({
 import { createEvent } from 'seyfert';
 
 export default createEvent({
-	data: { name: 'SHARD_RECONNECT' },
+	data: { name: 'shardReconnect' },
 	run(data, client) {
 		// data: { shardId: number }
 		client.logger.info(`Shard #${data.shardId} reconnected`);

@@ -262,17 +262,20 @@ else if (ctx.message) { /* prefix invocation */ }
 
 ### Override a built-in structure (`CustomStructures`)
 
-Subclass a structure and register it; Seyfert's transformers will hand you your subclass type (`InferCustomStructure`).
+Subclass a structure and register it in BOTH places. `CustomStructures` only rewires the TYPES (`InferCustomStructure`, `src/client/transformers.ts:187`); the runtime instance still comes from `Transformers.<Name>`, which returns the built-in class (`transformers.ts:144-146`) — reassign it too, or `member.isOwner` is fully typed but `undefined` at runtime.
 
 ```ts
-import { GuildMember } from 'seyfert';
+import { GuildMember, Transformers } from 'seyfert';
 
 class MyGuildMember extends GuildMember {
-    get isOwner() { return this.id === this.guild()?.ownerId; }
+    // guild() defaults to mode 'flow' (cache-then-REST) and returns a Promise — await it
+    async isOwner() { return this.id === (await this.guild()).ownerId; }
 }
 
+Transformers.GuildMember = (...args) => new MyGuildMember(...args); // runtime half — required
+
 declare module 'seyfert' {
-    interface CustomStructures { GuildMember: MyGuildMember }
+    interface CustomStructures { GuildMember: MyGuildMember } // type half
 }
 ```
 

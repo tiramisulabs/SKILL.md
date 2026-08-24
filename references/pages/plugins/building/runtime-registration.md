@@ -198,10 +198,12 @@ export const metricsPlugin = createPlugin({
 
 ### Custom cache resource + intents
 
-```ts
-import { createPlugin, GuildBasedResource } from 'seyfert';
+Plugin-registered resources must extend `BaseResource`. `api.cache.resource`'s ctor parameter is `PluginCacheResourceConstructor<T extends BaseResource = BaseResource>` (`src/client/plugins/types.ts:190-193`), and `GuildBasedResource`/`GuildRelatedResource` are sibling classes, not subclasses — each declares its own `protected cache`, so passing either is a TS2345 error. For guild-scoped plugin data, embed the guild id in the resource key instead of reaching for the guild base classes.
 
-class ReactionRolesResource extends GuildBasedResource {
+```ts
+import { createPlugin, BaseResource } from 'seyfert';
+
+class ReactionRolesResource extends BaseResource {
     namespace = 'reaction_roles';
 }
 

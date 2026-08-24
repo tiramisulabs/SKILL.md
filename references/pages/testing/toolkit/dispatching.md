@@ -132,13 +132,13 @@ expect(picked.content).toContain('red');
 ### 6. Entity options (resolved block populated)
 
 ```ts
-import { apiUser, userOption, channelOption } from '@slipher/testing';
+import { apiChannel, apiUser, userOption, channelOption } from '@slipher/testing';
 
 const result = await bot.slash({
 	name: 'ban',
 	options: {
 		user: userOption(apiUser({ id: '42', username: 'spammer' })),
-		channel: channelOption({ id: '99', type: 0 }),
+		channel: channelOption(apiChannel({ id: '99', type: 0 })),
 		reason: 'spam',
 	},
 });
@@ -191,7 +191,7 @@ expect(result.reply?.body).toMatchObject({ type: InteractionResponseType.Channel
 - **No rejection on command errors.** Seyfert routes thrown command errors through error hooks; a throwing/rejecting middleware **rejects the runner → `onInternalError`** (not a denial). The dispatch still resolves — assert the user-facing error reply, not a thrown exception.
 - **`stop()` not `pass()`.** Middleware fixtures must use v5 control flow: `stop()` skips silently, `stop('reason')` denies and reaches `onMiddlewaresError` (whose `metadata.middleware` now names the middleware that actually called `stop()`). `pass()` no longer exists.
 - **Event casing is two-layer.** `bot.emit` takes the RAW gateway name (`'GUILD_MEMBER_ADD'`); the registered handler/`registeredEvents()` name is camelCase (`'guildMemberAdd'`). A mis-cased emit silently runs no handler — `emit` throws to catch exactly that unless `{ allowNoHandler: true }`.
-- **Use entity-option builders, never bare ids.** `userOption(apiUser(...))`, `channelOption`, `roleOption`, `mentionableOption`, `attachmentOption` populate the `resolved` block the option resolver reads (`src/commands/optionresolver.ts`), so `ctx.options.user` is a real entity.
+- **Use entity-option builders, and feed them entity factories — not bare ids or plain object literals.** `channelOption(channel: ApiChannel)` and `attachmentOption(attachment: ApiAttachment)` need a full entity (`channelOption(apiChannel({ id, type }))`), while `roleOption`/`mentionableOption` accept a plain `{ id, name }` input. `userOption(apiUser(...))`, `channelOption`, `roleOption`, `mentionableOption`, `attachmentOption` populate the `resolved` block the option resolver reads (`src/commands/optionresolver.ts`), so `ctx.options.user` is a real entity.
 - **`result.actions` is dispatch-scoped.** Work the command awaited lands in `edits`/`followups`/`actions`; fire-and-forget work (timers, un-awaited promises) only shows up via `waitForAction()`.
 - **`write`/`editOrReply` return `void`** unless the response flag (`withResponse`/`fetchReply`) is `true` — relevant when a command under test expects a returned `Message` to chain off.
 - **Readonly arrays accepted.** v5 `globalMiddlewares` and command option arrays are `readonly`; passing readonly tuples to `createMockBot`/client options is fine.

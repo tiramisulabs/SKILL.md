@@ -218,7 +218,7 @@ declare module 'seyfert' {
 }
 ```
 
-Manual `client.cache.x = ...` works but is cleared when `buildCache` re-runs (e.g. on `setServices({ cache })`). Prefer a plugin's `api.cache.resource(...)` contribution — it survives rebuilds and can add required gateway intents.
+Manual `client.cache.x = ...` works but is cleared when `buildCache` re-runs (e.g. on `setServices({ cache })`). Prefer a plugin's `api.cache.resource(...)` contribution — it survives rebuilds and can add required gateway intents. That route is `BaseResource`-only: the ctor type is `PluginCacheResourceConstructor<T extends BaseResource>` (`src/client/plugins/types.ts:190-193`), and `GuildBasedResource`/`GuildRelatedResource` are sibling classes with their own `protected cache`, so `api.cache.resource('warns', WarnsResource, …)` is a TS2345 error. `CooldownResource` above can move to a plugin as-is; a guild-scoped resource must either stay manually attached (and be re-attached after `buildCache` re-runs) or be re-modelled as a `BaseResource` whose ids embed the guild.
 
 ---
 

@@ -30,7 +30,7 @@ Core Seyfert (all importable from root `'seyfert'`):
 - `ModalContext` — `src/components/modalcontext.ts:36`. Same accessor set as `ModalSubmitInteraction` plus `write`, `editOrReply`, `editResponse` (STILL exists on modal context — unlike component context), `update(...)`, `deferUpdate()`.
 
 External (doc-authoritative, verify version in target project): `@slipher/testing`
-- `createMockBot({ commands, components, modals, ... })` -> disposable mock bot (`await using`). Register decoupled `ModalCommand` classes via the relevant option so `fillModal` can route to them.
+- `createMockBot({ commands, components, events, world, ... })` -> disposable mock bot (`await using`). There is NO `modals` option: decoupled `ModalCommand` classes register through `components` (`MockBotOptions.components` — "Component and modal command classes to register directly") so `fillModal` can route to them.
 - Dispatch chain returns a thenable that MUST be chained with a modal helper when the dispatch opens a modal:
   - `.fillModal(customId, values)` — submits the modal as the same user; `values` keyed by inner-component `customId`.
   - `.timeoutModal()` — resolves the modal's `waitFor` with `null` (no fake-timer setup needed), forcing the handler's timeout branch.
@@ -190,7 +190,7 @@ import NicknameModal from '../src/components/nickname-modal';
 
 test('decoupled nickname modal runs the registered handler', async () => {
 	// register BOTH the command and the modal handler so fillModal can route to it
-	await using bot = await createMockBot({ commands: [NicknameCommand], modals: [NicknameModal] });
+	await using bot = await createMockBot({ commands: [NicknameCommand], components: [NicknameModal] });
 
 	const res = await bot
 		.clickButton('open-nickname', { user })
@@ -205,7 +205,7 @@ test('decoupled nickname modal runs the registered handler', async () => {
 - **Same `user` across open + submit.** If a modal flow hangs in a test, the usual cause is a different `user` between the opener dispatch and `.fillModal()`. The submit only correlates if the identity matches.
 - **Always chain a modal helper.** Awaiting a modal-opener dispatch directly (no `.fillModal`/`.timeoutModal`) fails loud. In real Seyfert it would stall on the `waitFor` timer and silently take the timeout branch.
 - **`waitFor` must be `> 0` to ever time out.** The timeout branch only arms when `waitFor > 0` (`Interaction.ts:527`). The one-arg overload `ctx.modal(modal)` never resolves to `null` — it returns `undefined` immediately and you handle the submit elsewhere.
-- **Awaited vs decoupled is a real choice.** Awaited keeps state in the closure (great for short flows); decoupled `ModalCommand` survives restarts and long delays but needs the `customId` registered. Match your test (`{ commands }` only vs `{ commands, modals }`).
+- **Awaited vs decoupled is a real choice.** Awaited keeps state in the closure (great for short flows); decoupled `ModalCommand` survives restarts and long delays but needs the `customId` registered. Match your test (`{ commands }` only vs `{ commands, components }` — `ModalCommand` classes register through `components`; there is no `modals` option).
 - **`customId` can be a RegExp.** `ModalCommand.customId` accepts `string | RegExp` (`modalcommand.ts:20`) — use a pattern for dynamic ids like `report-123`, then parse the suffix from `ctx.customId`.
 - **Builders throw early.** `Modal.toJSON()` throws on missing customId/title; `Label.toJSON()` throws on a missing inner component. Partial builders blow up at serialize time (inside `ctx.modal`), which surfaces as a test failure rather than a silent bad payload — a feature, not a bug.
 - **Modals are interaction-only.** Opening a modal from a prefix/message command throws `CANNOT_USE_MODAL`. Don't offer a modal flow on a context that may run as a prefix command.
