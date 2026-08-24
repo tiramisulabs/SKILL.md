@@ -33,13 +33,20 @@ or rely on a host provider that already does.
 Current `OpenTelemetryPluginOptions` extends `NodeSDK` constructor options and adds:
 
 - `serviceName?: string` — defaults to `'seyfert'`.
-- `instrument?: { interactions?, events?, rest?, cache? }` — every flag defaults `true`.
+- `traces?: SignalFlags` — `{ interactions?, events?, rest?, cache? }`. `interactions`/`events`/`rest`
+  default `true`; **`cache` defaults `false`** (`packages/opentelemetry/src/options.ts:68-79`).
+- `metrics?: MetricFlags` — `SignalFlags` plus `gateway?`. Every flag, `cache` and `gateway` included,
+  defaults `true` (`options.ts:68-75,81-83`). Gateway health is metrics-only — there is no gateway span.
+- There is no `instrument` option and no `InstrumentFlags` export (`src/index.ts:3-9`); an `instrument`
+  key is not rejected, it falls through to the `NodeSDK` spread and silently does nothing.
 - `checkIfShouldTrace?: (source: TraceSource) => boolean`.
 - `contextManager?: ContextManager`.
 - `cache?: { skipResources?: string[] }` — defaults to `presence` and `voice_state`.
 
-`serviceName` names tracers/meters and the owned SDK resource. The plugin identity remains
-`@slipher/opentelemetry`.
+`serviceName` reaches only `new NodeSDK({ serviceName })` — it names the SDK resource and nothing else
+(`src/sdk.ts:67-71`). Tracers and meters are always created under the fixed instrumentation scope
+`INSTRUMENTATION_SCOPE_NAME = '@slipher/opentelemetry'` (`src/trace-api.ts:12-20`), so filter by
+instrumentation scope on that constant, never on `serviceName`.
 
 ## Setup
 
@@ -55,12 +62,8 @@ const plugins = definePlugins(
     spanProcessors: [
       new BatchSpanProcessor(new OTLPTraceExporter()),
     ],
-    instrument: {
-      interactions: true,
-      events: true,
-      rest: true,
-      cache: false,
-    },
+    traces: { interactions: true, events: true, rest: true },  // cache already defaults false
+    metrics: { gateway: true },
   }),
 );
 
@@ -108,7 +111,7 @@ Duration histograms, in seconds:
 - `seyfert.rest.duration`.
 - `seyfert.cache.operation.duration`.
 
-Instruments are created only for enabled surfaces.
+Instruments are created only for surfaces enabled in `metrics` (not `traces`).
 
 ## Helpers
 
@@ -145,6 +148,12 @@ interface TraceHandle {
 
 Outside an active span, `.span` is `undefined`, `setAttributes` returns `false`, and
 `recordException` is a no-op.
+
+Logs correlate to these spans automatically when `@slipher/logger` is also installed: it reads the
+active span from `@opentelemetry/api` and stamps `trace_id`/`span_id` onto every entry before
+fan-out (`packages/logger/src/core.ts:320-332`). No option on either plugin enables it — installing
+both is enough. Correlation is captured at write time, so a wide event carries the span active at
+`.emit()`.
 
 ## SDK ownership and lifecycle
 

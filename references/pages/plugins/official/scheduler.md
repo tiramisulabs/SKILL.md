@@ -167,6 +167,8 @@ Events and payloads:
 - `scheduled`, `started`, `paused`, `resumed`, `removed` → `{ task }`.
 - `completed` → `{ task, result }`.
 - `failed` → `{ task, error }`.
+- `skipped` → `{ task, reason: 'overlap' }` — the ONLY signal that an `overlap: 'skip'` tick was
+  dropped; a skipped run emits no `started`/`completed` pair (`packages/scheduler/src/types.ts:58`).
 - `error` → `{ source: 'queue' | 'queue-events' | 'worker', error }`.
 
 ```ts
@@ -193,8 +195,12 @@ configured logger or a process warning.
 - `client.close()` runs plugin teardown and closes scheduler resources. On SIGTERM/SIGINT, also
   disconnect gateway shards and close any non-plugin resources you own; Seyfert core `close()`
   does not close gateway, REST, or cache.
-- `memory()` uses Croner in-process. Intervals have one-second scheduling resolution; set an
-  explicit process timezone such as `TZ=UTC` when cron timezone matters.
+- `memory()` uses Croner in-process. Intervals have one-second scheduling resolution.
+- Cron timezone is **per task**, not process-wide: `CronScheduledTaskOptions.timezone?: string`
+  (`packages/scheduler/src/types.ts:33-35`). `memory()` forwards it to Croner's `options.timezone`
+  (`drivers/memory.ts:61-65`); `persistent()` maps it to the BullMQ repeat `tz`
+  (`drivers/persistent.ts:101-108`). Setting `TZ=UTC` on the process no longer expresses this and
+  cannot vary per task. Interval tasks ignore `timezone`.
 - Persistent task ids are Redis scheduler ids. Renaming a method without a stable id creates an
   orphan.
 - `ScheduledTask` exposes id/kind/expression/interval/status/runCount/timestamps/error/data and

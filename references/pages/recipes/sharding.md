@@ -75,7 +75,9 @@ import { WorkerManager } from 'seyfert';
 import { RedisAdapter } from '@slipher/redis-adapter'; // external — verify version in your project
 
 const manager = new WorkerManager({ mode: 'threads', path: './dist/client.js' });
-manager.setCache(new RedisAdapter({ redisOptions: { host: 'localhost', port: 6379 } }));
+// redisOptions is RedisClientOptions from @redis/client (v6): the connection target goes in
+// `url` (or `socket: { host, port }`) — there is NO top-level host/port.
+manager.setCache(new RedisAdapter({ redisOptions: { url: process.env.REDIS_URL } }));
 manager.start();
 ```
 
@@ -251,3 +253,6 @@ await client.start();
 
 - `tellWorker`/`tellWorkers` `eval` a stringified function in the target worker — closures over outer scope DO NOT transfer; pass data via `vars` (JSON-serialized). Both reject with `SeyfertError('WORKER_TIMEOUT')` after 60s.
 - Register the worker client type with `interface SeyfertRegistry { client: ParseClient<WorkerClient> }` — NOT the old `UsingClient` augmentation.
+- **Worker environment.** Under `mode: 'threads'` workers are spawned with `env: { ...process.env, ...env }` (src/websocket/discord/workermanager.ts:272-274), so the parent's environment — `BOT_TOKEN`, `DATABASE_URL`, anything a `.env` loader set — reaches the worker file. A thread worker previously saw only the `SEYFERT_*` keys, which is why `process.env.X` read `undefined` inside a worker's `seyfert.config`. `workerEnv?: Readonly<Record<string, string>>` injects explicit variables into every spawned worker in every mode, spread FIRST so Seyfert's own `SEYFERT_SPAWNING`/`SEYFERT_WORKER_*` keys win on collision (shared.ts:78-82, applied at workermanager.ts:261-268). A `mode: 'custom'` adapter receives the same merged object as the second argument of `spawn(workerData, env)` (shared.ts:70-73).
+- **One host only.** Every `WorkerManager` mode — `'custom'` included — spawns and supervises workers from a single process on a single machine; the `custom` adapter swaps the transport, not the host boundary. To place workers across several hosts use the official external `@slipher/scaler` (control process + one agent per host, unmodified `WorkerClient` workers) rather than hand-rolling an orchestrator behind `mode: 'custom'`. See `../plugins/official/scaler.md`; verify the installed version.
+- A scaler deployment forbids the centralized-cache pattern on this page: `WorkerAdapter` manager RPC, `workerProxy`, resharding, and `tellWorker`/`tellWorkers` are all outside its contract. Share cache with `@slipher/redis-adapter` or keep it process-local.

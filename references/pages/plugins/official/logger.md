@@ -13,6 +13,7 @@ Verification status: Source-verified against current `tiramisulabs/extra/package
 - [Interaction logging](#interaction-logging)
 - [Background work](#background-work)
 - [Renderers and transports](#renderers-and-transports)
+- [Trace correlation and error serialization](#trace-correlation-and-error-serialization)
 - [Lifecycle and gotchas](#lifecycle-and-gotchas)
 - [Source anchors](#source-anchors)
 
@@ -182,6 +183,25 @@ When called without config, it assumes the host already configured evlog. Instal
 when using these adapters.
 
 Redaction belongs to the configured sink or collector; the default console does not redact.
+
+## Trace correlation and error serialization
+
+`RootLogger.writeEntry` normalizes every entry before any adapter sees it
+(`packages/logger/src/core.ts:172-176`). Both passes are unconditional — there is no option to
+disable either.
+
+- **Active span -> `trace_id` / `span_id`.** When `@opentelemetry/api` resolves and the active span
+  has a valid span context, the snake_case pair is merged into `data` (`core.ts:320-332`).
+  Caller-set values win — the entry's own `data` is spread last — and an invalid or absent span
+  context leaves the entry untouched, so a bot without tracing sees identical output. The API is
+  resolved once at module load through `createRequire`; a missing `@opentelemetry/api` is swallowed.
+- **Errors arrive pre-serialized.** Every top-level `Error` in `data` and `bindings` is converted to
+  a plain object before fan-out, so an adapter never receives an `Error` instance and never needs
+  its own serializer.
+- `entry.shape?: 'immediate' | 'wide'` declares how the entry was produced (`core.ts:20,204,311`);
+  absent means immediate. Branch on it rather than inferring a wide event from `durationMs`.
+- A throwing `adapter.write` is caught per adapter and reported to `console.error`; it never fails
+  the caller (`core.ts:177-182`).
 
 ## Lifecycle and gotchas
 

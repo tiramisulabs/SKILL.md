@@ -2,7 +2,7 @@
 
 One Markdown note per supplied docs URL. Each note carries its **Original source URL** and **Coverage reference** in the header, then a page summary, **source-verified** key APIs and code examples, gotchas, and an explicit **Doc vs Source Corrections** section. Re-check any source anchors against the authoritative Seyfert source defined in `../source-truth.md`.
 
-Count: 63 page notes plus this index.
+Count: 67 page notes plus this index.
 
 Labels: **Source-verified** = checked against `src/**`; **External** = primarily an external package (`@slipher/*`, `yunaforseyfert`, lavalink, `@slipher/testing`) — doc-authoritative, verify version in target project; **Recipe** = pattern/ops guidance with limited core API surface.
 
@@ -53,22 +53,25 @@ Labels: **Source-verified** = checked against `src/**`; **External** = primarily
 43. [OpenTelemetry](plugins/official/opentelemetry.md) — External
 44. [Queues](plugins/official/queues.md) — External
 45. [Chart.js](plugins/official/chartjs.md) — External
-46. [Creating Plugins](plugins/building/creating-plugins.md) — Source-verified
-47. [Runtime Registration](plugins/building/runtime-registration.md) — Source-verified
-48. [Services and Requirements](plugins/building/services-and-requirements.md) — Source-verified
-49. [Runtime Hooks](plugins/building/runtime-hooks.md) — Source-verified
-50. [Lifecycle and Diagnostics](plugins/building/lifecycle-and-diagnostics.md) — Source-verified
-51. [Testing Introduction](testing/index.md) — External
-52. [Setup](testing/writing-tests/setup.md) — External
-53. [Commands](testing/writing-tests/commands.md) — External
-54. [Events](testing/writing-tests/events.md) — External
-55. [Components](testing/writing-tests/components.md) — External
-56. [Modals](testing/writing-tests/modals.md) — External
-57. [Unit Tests](testing/writing-tests/unit-tests.md) — External
-58. [Mock Bot](testing/toolkit/mock-bot.md) — External
-59. [Dispatching](testing/toolkit/dispatching.md) — External
-60. [World & State](testing/toolkit/world.md) — External
-61. [Assertions](testing/toolkit/assertions.md) — External
-62. [MockGateway](testing/toolkit/gateway.md) — External
-63. [Fixtures](testing/toolkit/fixtures.md) — External
-64. [Defaults & Scope](testing/toolkit/defaults.md) — External
+46. [ESLint Plugin](plugins/official/eslint-plugin.md) — External
+47. [REST Proxy](plugins/official/proxy.md) — External
+48. [Scaler](plugins/official/scaler.md) — External
+49. [Creating Plugins](plugins/building/creating-plugins.md) — Source-verified
+50. [Runtime Registration](plugins/building/runtime-registration.md) — Source-verified
+51. [Services and Requirements](plugins/building/services-and-requirements.md) — Source-verified
+52. [Runtime Hooks](plugins/building/runtime-hooks.md) — Source-verified
+53. [Lifecycle and Diagnostics](plugins/building/lifecycle-and-diagnostics.md) — Source-verified
+54. [Testing Introduction](testing/index.md) — External
+55. [Setup](testing/writing-tests/setup.md) — External
+56. [Commands](testing/writing-tests/commands.md) — External
+57. [Events](testing/writing-tests/events.md) — External
+58. [Components](testing/writing-tests/components.md) — External
+59. [Modals](testing/writing-tests/modals.md) — External
+60. [Unit Tests](testing/writing-tests/unit-tests.md) — External
+61. [Mock Bot](testing/toolkit/mock-bot.md) — External
+62. [Dispatching](testing/toolkit/dispatching.md) — External
+63. [World & State](testing/toolkit/world.md) — External
+64. [Assertions](testing/toolkit/assertions.md) — External
+65. [MockGateway](testing/toolkit/gateway.md) — External
+66. [Fixtures](testing/toolkit/fixtures.md) — External
+67. [Defaults & Scope](testing/toolkit/defaults.md) — External

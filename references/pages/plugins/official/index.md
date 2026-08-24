@@ -14,10 +14,11 @@ Verification status: Source-verified (core integration API) + official packages 
 
 ## Page Summary
 
-This is an index/catalog page. It lists the official packages the Seyfert team maintains under the `@slipher` scope (plus `yunaforseyfert`), grouped into three categories:
+This is an index/catalog page. It lists the official packages the Seyfert team maintains under the `@slipher` scope (plus `yunaforseyfert`), grouped into four categories:
 - **Plugins** — installed through `new Client({ plugins })` and composed by the client.
 - **Adapters** — swap a piece of infrastructure (cache, HTTP server, REST, gateway); passed to their own client options, NOT the `plugins` array.
 - **Utilities** — helpers you import and call directly; no plugin lifecycle.
+- **Standalone processes** — deployed as their own programs; never passed to `plugins` or `setServices`.
 
 A plugin can use adapters and utilities internally — they only become "installed" when you pass a plugin object to the `plugins` option. None of these packages live in core Seyfert. In consumer work, verify the installed version. When maintaining this skill, verify official packages against current `tiramisulabs/extra/packages/*/src`, metadata, and tests. Core Seyfert remains authoritative for the integration shape.
 
@@ -35,13 +36,17 @@ Adapters (replace infrastructure — passed to cache/server/rest/gateway options
 - `@slipher/redis-adapter` — distributed Redis-backed cache. `pnpm add @slipher/redis-adapter`
 - `@slipher/uws-adapter` — HTTP server (uWebSockets.js). `pnpm add @slipher/uws-adapter`
 - `@slipher/generic-adapter` — HTTP server for webhook-based bots. `pnpm add @slipher/generic-adapter`
-- `@slipher/proxy` — REST proxy. `pnpm add @slipher/proxy`
 
 Utilities (import and call directly):
 - `@slipher/webhooks` — Discord webhook event handling. `pnpm add @slipher/webhooks`
 - `@slipher/watcher` — hot-reload for development. `pnpm add -D @slipher/watcher`
 - `@slipher/testing` — test fixtures/helpers for Seyfert apps. `pnpm add -D @slipher/testing`
 - `@slipher/chartjs` — render Chart.js charts to images for attachments. `pnpm add @slipher/chartjs`
+- `@slipher/eslint-plugin` — dev-only ESLint rules encoding Seyfert v5 contracts TypeScript cannot express; every rule no-ops without type information. `pnpm add -D @slipher/eslint-plugin`
+
+Standalone processes (deployed as their own programs — never passed to `plugins` or `setServices`):
+- `@slipher/proxy` — a REST proxy SERVER (`createProxy`) you deploy as one replica, plus a client-side `ProxyApiHandler` adapter. `1.0.0` is a full rewrite; `0.0.x` is a different package. `pnpm add @slipher/proxy`
+- `@slipher/scaler` — places vanilla `WorkerClient` processes across multiple hosts, replacing core `WorkerManager`. Pre-release (`0.0.1`). `pnpm add @slipher/scaler`
 
 Always confirm the installed version and exact export surface against the package's own typings in a consuming project. Use each package guide for its current contract.
 

@@ -59,10 +59,16 @@ Factories (root exports), each returns input + `as const` typed `type`:
 
 - `description` is the ONLY mandatory field on every option.
 - Common: `required?`, `value?(data, ok, fail)`, localization (`name_localizations`, `description_localizations`, `locales?`).
-- String: `min_length?`, `max_length?`, `choices?`, `autocomplete?`. Integer/Number: `min_value?`, `max_value?`, `choices?`, `autocomplete?`. Channel: `channel_types?`. Boolean/User/Role/Mentionable/Attachment: basic.
+- String: `min_length?`, `max_length?`, `choices?`, `autocomplete?`. Integer/Number: `min_value?`, `max_value?`, `choices?`, `autocomplete?`. Channel: `channel_types?`. Boolean/User/Role/Mentionable: basic. Attachment is NOT basic: `SeyfertAttachmentOption` adds `file_types?: readonly FileUploadType[]`, spread straight into the registered command payload — `createAttachmentOption({ description, file_types: ['image', '.pdf'] })` (`src/commands/applications/options.ts:146-147,203-208`). `FileUploadType` is a media group (`'audio' | 'image' | 'video'`) or a dot-prefixed extension literal such as `'.pdf'` (`src/types/payloads/components.ts:629`); max 10 entries, enforced by Discord, not Seyfert. Changing an option's `file_types` is diffed order-insensitively and forces a command re-upload (`src/commands/handler.ts:191-201`).
 - **`choices`/`channel_types` arrays are `readonly`** → add `as const` to ALL choice arrays (string AND integer/number) to preserve the literal value union in `ctx.options`.
 - Only String/Integer/Number support `choices`/`autocomplete`; choices vs autocomplete are mutually exclusive (Discord).
 - `required: true` → option non-optional in `CommandContext<typeof options>`; otherwise `T | undefined`.
+- **Declare required options BEFORE optional ones.** Discord rejects a chat command whose `required: true`
+  option follows an optional one; Seyfert does not enforce the order at the type level, so this surfaces
+  as an upload failure, not a compile error.
+- **`description` must be non-empty and at most 100 code points** — on `@Declare` for `Command`/`SubCommand`
+  and on every `createXOption`. The type only requires the field to be present, not valid. Count code points
+  (`[...description].length`), not UTF-16 units: emoji and astral characters cost one each, not two.
 - `value(data, ok, fail)`: `data = { context, value }` (raw resolved). `ok(transformed)` stores; `fail('msg')` rejects → `onOptionsError`. `ok` is `OKFunction<I>`, `fail` is `StopFunction`.
 - v5: autocomplete `respond()` values are typed to the option type — numeric options reject string values.
 
@@ -118,6 +124,10 @@ Methods/props: `write(body, withResponse?)`, `editOrReply(body, withResponse?)`,
 
 - **`write`/`editOrReply` return `void` UNLESS the response flag is `true`** (then a message/webhook is returned). Don't `await` them expecting a `Message` by default.
 - **`ctx.modal(body, { waitFor })`** works only on interaction contexts; on a prefix/message context it throws `SeyfertError('CANNOT_USE_MODAL')`. With `waitFor` it resolves to `ModalSubmitInteraction | null`; without it returns `undefined` (fire-and-forget).
+- **Never destructure a METHOD off `ctx` or a structure** (`const { editOrReply } = ctx`). Seyfert's methods
+  are prototype methods, so a detached reference loses `this` and throws when called. Getters and plain
+  properties are safe (`const { author, client, guildId } = ctx`), as is destructuring the middleware
+  argument (`({ context, next, stop })`) — that object is built fresh per call.
 - Fetch modes: `channel`/`fetchMember`/`guild`/`me` take `'cache' | 'rest' | 'flow'` (default `'flow'`). `'cache'` is sync (`ReturnCache`); `'rest'`/`'flow'` return a Promise.
 
 Guards: `isChat()`, `inGuild(): this is GuildCommandContext` (narrows `guildId`/`member` non-null and `channel()`/`guild()`/`me()`/`fetchMember()` to non-undefined guild returns), `isMenu()`, `isMenuUser()`, `isMenuMessage()`, `isComponent()`, `isModal()`, `isButton()`, select guards, `isEntryPoint()`.
