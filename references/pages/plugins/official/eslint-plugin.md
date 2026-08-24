@@ -23,8 +23,10 @@ install the plugin: it is a machine-verified checklist of the mistakes this fram
 
 Two wiring facts cause almost all "it does nothing" failures, both silent:
 
-1. **Every rule needs type information.** Without `parserOptions.projectService`, the rules no-op
-   and ESLint reports a clean run that checked nothing.
+1. **Every rule needs type information.** Without it wired — `parserOptions.projectService: true`,
+   or the older `parserOptions.project` — the rules no-op and ESLint reports a clean run that
+   checked nothing. The gate is the parser services program, not the flag name; `projectService`
+   is simply the recommended wiring.
 2. **The package is CommonJS** (no `"type"` field; `main: ./lib/index.js`). Consume the **named**
    `configs` export — a default import yields the module namespace under ESM interop.
 
@@ -42,8 +44,10 @@ export default tseslint.config(
 ```
 
 `configs.recommended` is a `Linter.Config[]` (flat config only) that registers the plugin under the
-`seyfert/` prefix and sets 14 rules to `'error'` (`packages/eslint-plugin/src/index.ts:9-31`). The
-default export is the plugin object itself, for wiring rules individually.
+`seyfert/` prefix and sets 14 rules to `'error'` (`packages/eslint-plugin/src/index.ts:9-31`). To wire
+rules individually, import the named `plugin` export (`import { plugin } from '@slipher/eslint-plugin'`);
+it is also the module's default export, but a default import hits the same CJS-interop namespace
+problem as `configs`.
 
 ## Rules (verified)
 
@@ -72,8 +76,12 @@ included** — opt in explicitly.
 
 - **A clean run proves nothing on its own.** Confirm type information is wired before trusting a
   green result: with `parserOptions.projectService` missing, all 14 rules silently pass.
-- The rules are conservative by design — they resolve Seyfert origin through the package's own
-  types, so a symbol re-exported through a local barrel may go unrecognized. A quiet rule is not
+- The rules are conservative by design, and the quiet cases are specific: a `description` or
+  `required` that is not a static literal is skipped (`declareDescription.ts:59-60`,
+  `requiredOptionsOrder.ts:88,104`); a spread in the options object suppresses the `type`/order
+  checks (`contextMenuDeclare.ts:76-78`, `requiredOptionsOrder.ts:87,100`); the array form
+  `@Options([Sub])` is skipped entirely (`optionsUseBuilders.ts:110-111`); and a command base
+  reached through a mixin is not detected (`decoratorOnCommand.ts:16-19`). A quiet rule is not
   proof the code is correct.
 - Floating promises are deliberately out of scope; the README points at
   `@typescript-eslint/no-floating-promises`, which covers them with full type information.

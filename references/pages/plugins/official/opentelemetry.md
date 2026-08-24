@@ -1,5 +1,7 @@
 # OpenTelemetry (`@slipher/opentelemetry`)
 
+Original source URL: none — this package has no rendered docs page; source and README only.
+
 Coverage reference: `plugins.md`
 
 Verification status: Source-verified against current `tiramisulabs/extra/packages/opentelemetry` + Seyfert core

@@ -18,7 +18,7 @@ This is an index/catalog page. It lists the official packages the Seyfert team m
 - **Plugins** — installed through `new Client({ plugins })` and composed by the client.
 - **Adapters** — swap a piece of infrastructure (cache, HTTP server, REST, gateway); passed to their own client options, NOT the `plugins` array.
 - **Utilities** — helpers you import and call directly; no plugin lifecycle.
-- **Standalone processes** — deployed as their own programs; never passed to `plugins` or `setServices`.
+- **Standalone processes** — deployed as their own programs; never in the `plugins` array.
 
 A plugin can use adapters and utilities internally — they only become "installed" when you pass a plugin object to the `plugins` option. None of these packages live in core Seyfert. In consumer work, verify the installed version. When maintaining this skill, verify official packages against current `tiramisulabs/extra/packages/*/src`, metadata, and tests. Core Seyfert remains authoritative for the integration shape.
 
@@ -30,7 +30,7 @@ Plugins (installed via `new Client({ plugins })`, each has its own guide):
 - `@slipher/logger` — structured, request-aware logging with pluggable backends.
 - `@slipher/opentelemetry` — automatic traces and duration metrics for interactions, events, REST, and cache.
 - `@slipher/queues` — background job queues with producers and processors.
-- `yunaforseyfert` — advanced prefix/text command parser: named options, dynamic prefixes, watchers. (Guide: `/docs/plugins/official/yuna`.) `pnpm add yunaforseyfert`
+- `yunaforseyfert` — advanced prefix/text command parser: named options, dynamic prefixes, watchers. (Guide: `../../recipes/yuna.md`.) `pnpm add yunaforseyfert`
 
 Adapters (replace infrastructure — passed to cache/server/rest/gateway options, not `plugins`):
 - `@slipher/redis-adapter` — distributed Redis-backed cache. `pnpm add @slipher/redis-adapter`
@@ -44,8 +44,8 @@ Utilities (import and call directly):
 - `@slipher/chartjs` — render Chart.js charts to images for attachments. `pnpm add @slipher/chartjs`
 - `@slipher/eslint-plugin` — dev-only ESLint rules encoding Seyfert v5 contracts TypeScript cannot express; every rule no-ops without type information. `pnpm add -D @slipher/eslint-plugin`
 
-Standalone processes (deployed as their own programs — never passed to `plugins` or `setServices`):
-- `@slipher/proxy` — a REST proxy SERVER (`createProxy`) you deploy as one replica, plus a client-side `ProxyApiHandler` adapter. `1.0.0` is a full rewrite; `0.0.x` is a different package. `pnpm add @slipher/proxy`
+Standalone processes (deployed as their own programs — never in the `plugins` array):
+- `@slipher/proxy` — two halves: a REST proxy SERVER (`createProxy`) you deploy as one replica, plus a client-side `ProxyApiHandler` adapter that goes to `setServices({ rest })`. `1.0.0` is a full rewrite; `0.0.x` is a different package. `pnpm add @slipher/proxy`
 - `@slipher/scaler` — places vanilla `WorkerClient` processes across multiple hosts, replacing core `WorkerManager`. Pre-release (`0.0.1`). `pnpm add @slipher/scaler`
 
 Always confirm the installed version and exact export surface against the package's own typings in a consuming project. Use each package guide for its current contract.
@@ -209,7 +209,7 @@ const presencePlugin = createPlugin({
 
 ## Doc vs Source Corrections
 
-- Catalog grouping fixed to match current MDX (ref seyfert-v5): `yunaforseyfert` is listed under **Plugins** (with a `/yuna` guide link), not Utilities. Utilities are now `@slipher/webhooks`, `@slipher/watcher`, `@slipher/testing`, `@slipher/chartjs`.
+- Catalog grouping fixed to match current MDX (ref seyfert-v5): `yunaforseyfert` is listed under **Plugins** (with a `/yuna` guide link), not Utilities. Utilities are now `@slipher/webhooks`, `@slipher/watcher`, `@slipher/testing`, `@slipher/chartjs`, `@slipher/eslint-plugin`.
 - All core integration APIs and line anchors re-verified against `./src` on the authoritative Seyfert source — no stale/v4 signatures found. `createPlugin` runtime is `return plugin` (240-265); `createPluginFactory` wraps throws via `wrapPluginError` (267-281); `definePlugins` accepts spread-or-array (283-289).
 - `SeyfertRegistry` starts as empty `interface SeyfertRegistry {}` (types.ts:32) and is the single augmentation point in v5 (replaces v4 `UsingClient`/`RegisteredMiddlewares`/`DefaultLocale`, which are now derived).
 - Official `@slipher` package contracts are verified against current `tiramisulabs/extra`; core Seyfert cannot verify their package-specific exports because none are vendored there.

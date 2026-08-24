@@ -1,6 +1,6 @@
 # Page-Level Seyfert v5 Documentation Notes
 
-One Markdown note per supplied docs URL. Each note carries its **Original source URL** and **Coverage reference** in the header, then a page summary, **source-verified** key APIs and code examples, gotchas, and an explicit **Doc vs Source Corrections** section. Re-check any source anchors against the authoritative Seyfert source defined in `../source-truth.md`.
+One Markdown note per supplied docs URL. Each note carries its **Original source URL** and **Coverage reference** in the header, then a page summary, **source-verified** key APIs and code examples, gotchas, and — for notes derived from a rendered docs page — an explicit **Doc vs Source Corrections** section. Notes for packages with no rendered docs (source/README only) state the contract directly and end with Agent Guidance instead. Re-check any source anchors against the authoritative Seyfert source defined in `../source-truth.md`.
 
 Count: 67 page notes plus this index.
 

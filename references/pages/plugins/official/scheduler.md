@@ -169,6 +169,9 @@ Events and payloads:
 - `failed` → `{ task, error }`.
 - `skipped` → `{ task, reason: 'overlap' }` — the ONLY signal that an `overlap: 'skip'` tick was
   dropped; a skipped run emits no `started`/`completed` pair (`packages/scheduler/src/types.ts:58`).
+  **`overlap: 'skip'` is memory-driver only**: `persistent()` THROWS from `schedule()` the moment
+  such a task is defined — "does not support overlap: 'skip'; use memory() or coordinate overlap
+  inside the task" (`drivers/persistent.ts:95-99`).
 - `error` → `{ source: 'queue' | 'queue-events' | 'worker', error }`.
 
 ```ts

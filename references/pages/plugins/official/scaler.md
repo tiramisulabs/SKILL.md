@@ -31,9 +31,9 @@ cluster orchestrator.
 
 ## Topology (verified)
 
-Three cooperating programs, and the entry point you import decides which one you are writing.
-`package.json` `exports` has three paths — importing the wrong one drags control-plane code into a
-worker process:
+Three cooperating programs — control plane, per-host agent, and the worker itself (which imports
+NOTHING from this package). `package.json` `exports` has three paths; importing `.` or `/master`
+from an agent process drags control-plane code into a per-host supervisor:
 
 | Import | Program | Role |
 |---|---|---|
