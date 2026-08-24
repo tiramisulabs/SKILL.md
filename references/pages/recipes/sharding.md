@@ -11,12 +11,12 @@ Seyfert shards internally by default — a normal `Client` owns a `ShardManager`
 ## Key APIs (verified)
 
 - `WorkerManager` — root import from `'seyfert'` (src/index.ts:50). Constructor takes `WorkerManagerOptions`; `manager.start()` boots it. Extends `Map<number, ...>`. Has `manager.setCache(adapter)` and `manager.setRest(apiHandler)` (src/websocket/discord/workermanager.ts:98-104).
-- `WorkerManagerOptions` is a discriminated union over `mode` (src/websocket/discord/shared.ts:99-114):
+- `WorkerManagerOptions` is a discriminated union over `mode` (src/websocket/discord/shared.ts:105-120):
   - `mode: 'threads'` (default) — `path` required; spawns workers as `node:worker_threads`.
   - `mode: 'clusters'` — `path` required; spawns workers as `node:cluster` processes. NOTE: the literal is `'clusters'` (plural), not `'cluster'`.
   - `mode: 'custom'` — `adapter: CustomManagerAdapter` required; `path` optional.
-  - Shared options (`WorkerManagerOptionsBase`, src/websocket/discord/shared.ts:75-97): `workers?`, `shardsPerWorker?` (default 16), `workerProxy?`, `heartbeaterInterval?` (default 15000), `presence?: (shardId, workerId) => GatewayPresenceUpdateData`, `handlePayload?`, `handleWorkerMessage?`, `getRC?`, plus everything from `ShardManagerOptions` except `handlePayload`/`presence`/`properties` — i.e. `totalShards?`, `shardStart?`, `shardEnd?`, `spawnShardDelay?` (default 5300), `resharding?`, `info`, `token`, `intents`.
-  - Defaults: `mode:'threads'`, `shardsPerWorker:16` (src/websocket/discord/workermanager.ts:84-85, constants).
+  - Shared options (`WorkerManagerOptionsBase`, src/websocket/discord/shared.ts:75-103): `workers?`, `shardsPerWorker?` (default **8**), `workerEnv?: Readonly<Record<string, string>>`, `workerProxy?`, `heartbeaterInterval?` (default 15000), `presence?: (shardId, workerId) => GatewayPresenceUpdateData`, `handlePayload?`, `handleWorkerMessage?`, `getRC?`, plus everything from `ShardManagerOptions` except `handlePayload`/`presence`/`properties` — i.e. `totalShards?`, `shardStart?`, `shardEnd?`, `spawnShardDelay?` (default 5300), `resharding?`, `info`, `token`, `intents`.
+  - Defaults: `mode:'threads'`, `shardsPerWorker:8` (`src/websocket/constants/index.ts:31`, merged at `src/websocket/discord/workermanager.ts:652`). The option's own JSDoc still reads `@default 16` and is stale (`shared.ts:84-87`). Worker count is derived after the merge as `workers ??= Math.ceil(totalShards / shardsPerWorker)` (`workermanager.ts:654`), so a config that sets neither value spawns roughly twice as many workers as it used to — set `shardsPerWorker` (or `workers`) explicitly to pin the thread/process count.
 - `CustomManagerAdapter` (src/websocket/discord/shared.ts:70-73) — `{ postMessage(workerId, body): Awaitable<unknown>; spawn(workerData, env): Awaitable<unknown> }`. Structural; not a root export (build the literal inline).
 - `WorkerClient<Ready extends boolean = boolean>` — root import from `'seyfert'`. `await client.start()` (src/client/workerclient.ts:157, async). Key members:
   - `client.workerId`, `client.workerData` (`WorkerData`), `client.latency` (average of `client.shards`), `client.shards: Map<number, Shard>`, `client.calculateShardId(guildId)` (workerclient.ts:436).
@@ -27,7 +27,9 @@ Seyfert shards internally by default — a normal `Client` owns a `ShardManager`
 - `WorkerClientOptions` (workerclient.ts:623): `handlePayload?`, `sendPayloadToParent?` (default false), `postMessage?`, `gateway?`, `commands?`, `handleManagerMessages?`, `logger?` (via `BaseClientOptions`). `onShardDisconnect`/`onShardReconnect` are DEPRECATED — listen to the `SHARD_DISCONNECT`/`SHARD_RECONNECT` events instead (they can double-fire).
 - `WorkerAdapter` — root import from `'seyfert'`. `new WorkerAdapter(client.workerData)` (src/cache/adapters/workeradapter.ts:9). Async (`isAsync = true`); proxies every cache method to the manager process; 60s timeout rejects with `SeyfertError('CACHE_TIMEOUT')` (workeradapter.ts:42).
 - `ShardManager` — root import from `'seyfert'` (src/index.ts:50); this is what a normal `Client.gateway` is. Extends `Map<number, Shard>`. Getters/methods (src/websocket/discord/sharder.ts): `latency`, `totalShards`, `calculateShardId(guildId)`, `setPresence(payload)`, `setShardPresence(shardId, payload)`, `joinVoice(...)`, `leaveVoice(guildId)`, `requestChannelInfo(guildId, fields)`, `forceIdentify(shardId)`, `disconnect(shardId, code?)`, `disconnectAll(code?)`, `resume(shardId, shardData)`.
-- `Shard` (the Map values, src/websocket/discord/shard.ts): `shard.ping()` (line 124), `shard.latency`, `shard.isOpen`, `shard.resumable`, `shard.id`.
+- `Shard` (the Map values, src/websocket/discord/shard.ts): `shard.ping()` (line 128), `shard.latency`, `shard.isOpen`, `shard.resumable`, `shard.id`.
+  - `shard.latency` (and `client.gateway.latency` / `client.latency`) is `Number.POSITIVE_INFINITY` until the first heartbeat ACK, and the first heartbeat after `Hello` is jittered by `interval * Math.random()` (shard.ts:104-108,357-367) — a `ping` command run right after `botReady` can legitimately read `Infinity` for up to one full heartbeat interval. Guard with `Number.isFinite(latency)` before formatting it.
+  - `ShardHeart.ackTimeout` is REMOVED from the exported `ShardHeart` interface (shard.ts:24-30): a missed ACK is caught on the next heartbeat tick, which closes with `ZombiedConnection` and reconnects with no delay (shard.ts:282-289). A non-resumable `InvalidSession` resets the session and reconnects instead of logging a fatal dead end (shard.ts:434-441).
 - Custom events: `SHARD_DISCONNECT` payload is `{ shardId, code, reason }`, `SHARD_RECONNECT` payload is `{ shardId }` (src/websocket/discord/shared.ts:13-21; hooks src/events/hooks/custom.ts). Also `WORKER_READY`, `WORKER_SHARDS_CONNECTED`, `GUILDS_READY`.
 - `ParseClient<T>` + `SeyfertRegistry` (src/commands/applications/shared.ts; src/client/plugins/types.ts:32) — register the worker client type via module augmentation.
 - Exported types from `'seyfert'`: `WorkerData`, `WorkerManagerOptions`, `ShardManagerOptions`, `ShardData` (src/index.ts:51), `WorkerInfo`, `WorkerShardInfo` (src/index.ts:52).
@@ -42,7 +44,7 @@ const manager = new WorkerManager({
 	mode: 'threads', // default; 'clusters' (plural!) for separate processes, 'custom' for your own adapter
 	// Node: point at the COMPILED entry. Bun/Deno: point at the TS source, e.g. './src/client.ts'
 	path: './dist/client.js',
-	// optional: workers, shardsPerWorker (16), totalShards, shardStart, shardEnd, presence, resharding...
+	// optional: workers, shardsPerWorker (default 8), workerEnv, totalShards, shardStart, shardEnd, presence, resharding...
 });
 
 manager.start();
@@ -240,7 +242,7 @@ await client.start();
 
 - Docs prose/example say `mode: 'cluster'` (singular) for processes -> src is `mode: 'clusters'` (plural) (src/websocket/discord/shared.ts:106). Valid modes: `'threads'` (default), `'clusters'`, `'custom'`.
 - Docs use `Worker`/`WorkerManager` interchangeably -> the only exported class is `WorkerManager` (src/index.ts:50); there is no `Worker` class for this.
-- Docs put the `client.gateway.*` "Accessing shards at runtime" snippet on the WorkerClient page -> `gateway` is a `ShardManager` that only exists on a normal `Client` (src/client/client.ts:41). A `WorkerClient` has NO `.gateway`; use `client.shards` (Map) + `client.latency` + `client.calculateShardId` (workerclient.ts:91,115,436).
+- Docs put the `client.gateway.*` "Accessing shards at runtime" snippet on the WorkerClient page -> `gateway` is a `ShardManager` that only exists on a normal `Client` (src/client/client.ts:41). A `WorkerClient` has NO `.gateway`; use `client.shards` (Map) + `client.latency` + `client.calculateShardId` (workerclient.ts:91,115,436). To SEND a raw gateway payload (voice state, `RequestGuildMembers`) from a worker use `client.sendGatewayPayload(shardId, payload)` (workerclient.ts:433-457) — the worker-side counterpart of `ShardManager.send(shardId, payload)` (sharder.ts:300). It applies the plugin gateway-send wrappers and the shard rate limiter, resolves `true` when sent, `false` when a plugin vetoed the payload, and throws `SeyfertError('INTERNAL_ERROR')` when that shard is not on this worker. `client.shards.get(id)?.send(force, payload)` bypasses the plugin wrappers — do not hand-roll it.
 - Docs `client.start()` (manager and client) is not awaited -> `WorkerClient.start()` is async; prefer `await client.start()`.
 - Docs centralized-cache example sets only the worker `WorkerAdapter` -> for an actual shared backend you must ALSO call `manager.setCache(...)` on the manager (defaults to `MemoryAdapter`); the `WorkerAdapter` reaches it via `parentPort`/`process.send` automatically.
 - The `WorkerClientOptions.postMessage` option is NOT required for centralized cache — it only overrides the adapter's transport (workerclient.ts:144).

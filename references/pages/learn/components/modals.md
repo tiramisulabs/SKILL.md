@@ -28,7 +28,7 @@ TextDisplay builder — `src/builders/TextDisplay.ts`
 - `.setId(id: number)`, `.setContent(content: string)`. (Class JSDoc example wrongly shows `.content(...)`; the real method is `.setContent`.) Can be placed at the modal top level WITHOUT a Label.
 
 FileUpload builder — `src/builders/FileUpload.ts`
-- `.setCustomId(id)`, `.setId(n)`, `.setMinValues(n)`, `.setMaxValues(n)`, `.setRequired(bool)`. Must be wrapped in a Label.
+- `.setCustomId(id)`, `.setId(n)`, `.setMinValues(n)`, `.setMaxValues(n)`, `.setRequired(bool)`, `.setFileTypes(...RestOrArray<FileUploadType>)` — writes `data.file_types` and restricts accepted uploads declaratively instead of validating inside `run` (`FileUpload.ts:65-68`). `FileUploadType` is a media group (`'audio' | 'image' | 'video'`) or a dot-prefixed extension literal such as `'.pdf'`; max 10 entries, enforced by Discord not Seyfert (`src/types/payloads/components.ts:629`). Must be wrapped in a Label.
 
 Checkbox builder (single checkbox) — `src/builders/Checkbox.ts`
 - `.setCustomId(id)`, `.setId(n)`, `.setDefault(value: boolean)`. No validation throw.
@@ -45,13 +45,13 @@ Select menus inside modals — `src/builders/SelectMenu.ts`: `StringSelectMenu`,
 
 ModalCommand handler — `src/components/modalcommand.ts`
 - `abstract class ModalCommand` with `type = InteractionCommandType.MODAL`, `abstract run(context: ModalContext): any`.
-- Matching: optional `customId?: string | RegExp` AND/OR optional `filter?(context): boolean | Promise<boolean>`. Internal `_filter` requires the `customId` match (string equality, or `.match()` for RegExp) to pass FIRST, then runs `filter` if present. With neither set, it matches EVERY modal submit.
+- Matching: optional `customId?: string | RegExp` AND/OR optional `filter?(context): boolean | Promise<boolean>`. Internal `_filter` requires the `customId` match to pass FIRST — it delegates to `matchesCustomId` (`src/components/customId.ts:3-8`, not root-exported): string -> `===`, RegExp without `/g`/`/y` -> `.test()`, RegExp with `global` or `sticky` -> `String#search` (`lastIndex` saved and restored, so a stateful pattern returns the same verdict on every submit instead of alternating hit/miss; `/y` anchors at index 0) — then runs `filter` if present. With neither set, it matches EVERY modal submit.
 - `middlewares: readonly (keyof ResolvedRegisteredMiddlewares)[] = []` (readonly — no `.push`), plus hooks `onBeforeMiddlewares`, `onAfterRun(ctx, error)`, `onRunError(ctx, error)`, `onMiddlewaresError(ctx, error, metadata)`, and `onInternalError(client, modal, error?)` — v5 adds the `modal` instance param before `error`.
 
 ModalContext — `src/components/modalcontext.ts` (readers delegate to `ModalSubmitInteraction`, `src/structures/Interaction.ts`)
 - `getInputValue(id, required?)` -> `string | string[] | undefined` (returns `value`, or `values` array for value-array components). `required: true` overload returns `string | string[]`.
 - `getRadioValues(id, required?)` -> `string`. `getCheckboxValues(id, required?)` -> `string[]`. `getCheckbox(id, required?)` -> `boolean`.
-- `getFiles(id, required?)` -> `Attachment[]`. `getUsers`/`getRoles`/`getChannels`/`getMentionables(id, required?)` -> arrays of resolved structures (`UserStructure[]`, `GuildRoleStructure[]`, `AllChannels[]`, mentionable union[]).
+- `getFiles(customId, required?)` -> `Attachment[]` — only THAT component's own uploads, not every attachment resolved on the modal (`src/structures/Interaction.ts:1052-1060`). `getUsers`/`getRoles`/`getChannels`/`getMentionables(id, required?)` -> arrays of resolved structures (`UserStructure[]`, `GuildRoleStructure[]`, `ResolvedChannel[]` — guild channels carry `permissions`/`appPermissions`, `src/structures/Interaction.ts:913-915`, `src/components/modalcontext.ts:72-74` — mentionable union[]).
 - Non-`required` overloads return `… | void` (or `| undefined` for input/files). All readers throw `SeyfertError('INTERNAL_ERROR')` when `required: true` and the component/value is absent.
 - Response helpers: `write(body, fetchReply?)`, `editOrReply(body, fetchReply?)`, `deferReply(ephemeral?, fetchReply?)`, `update(body, withResponse?)`, `deferUpdate()`, `editResponse(body)` (STILL EXISTS on modal ctx, returns the message), `followup`, `fetchResponse`, `deleteResponse`.
 - `write`/`editOrReply`/`deferReply` return `void`/`undefined` UNLESS the response flag is `true` (then a `WebhookMessageStructure`).

@@ -125,7 +125,7 @@ export class ReportCommand extends Command {
 		if (!submit) return ctx.write({ content: 'Report cancelled (timed out).' });
 
 		const summary = submit.getInputValue('summary', true); // required -> string
-		const channels = submit.getChannels('where');          // AllChannels[] | void
+		const channels = submit.getChannels('where');          // ResolvedChannel[] | void
 
 		await submit.write({ content: `Logged: ${summary} (${channels?.length ?? 0} channel(s))` });
 	}

@@ -101,7 +101,9 @@ Supporting types/exports (importable from root `'seyfert'` unless noted):
   - `NextFunction<T>` = `() => void` when `T` is undefined, else `(data: T) => void` (shared.ts:21)
   - `OKFunction<T> = (value: T) => void` (shared.ts:19)
 - Option `value` callback (`src/commands/applications/options.ts`): `value(data, ok: OKFunction<I>, fail: StopFunction)`.
-- `SeyfertError.is(error, code?)` (`src/common/it/error.ts:37-39`) narrows a caught error by `SeyfertErrorCode` (e.g. `'CANNOT_USE_MODAL'`). Useful inside `onInternalError`/`onRunError`.
+- `SeyfertError.is(error, code?)` (`src/common/it/error.ts:39-43`) narrows a caught error by `SeyfertErrorCode` (e.g. `'CANNOT_USE_MODAL'`). Useful inside `onInternalError`/`onRunError`.
+- `SeyfertError.message` is `metadata.detail` whenever that string differs from the code's catalog entry (compared lowercased, whitespace-collapsed, trailing dot stripped), else the catalog message, else a Title-Cased form of an unknown code (`src/common/it/error.ts:53-58,155-177`). `code` and `metadata` are untouched — narrow with `SeyfertError.is(err, 'CODE')` and NEVER on message text, which is not stable (a bad token reads `token is not a string`, not `Invalid token.` — `src/client/base.ts:383`). `detail` is a reserved metadata key on any error you construct.
+- `WorkerManager.send`/`getShardInfo`/`getWorkerInfo` throw `WORKER_NOT_FOUND`, not `INTERNAL_ERROR`, for an unknown worker id (`src/websocket/discord/workermanager.ts:160-164,554-609`).
 
 Client defaults (`src/client/base.ts:1256-1298`):
 - `commands.defaults` accepts: `onBeforeMiddlewares`, `onBeforeOptions`, `onRunError`, `onPermissionsFail`, `onBotPermissionsFail`, `onInternalError`, `onMiddlewaresError`, `onOptionsError`, `onAfterRun`, `props`.

@@ -59,7 +59,7 @@ export default config.http({
 
 - `config.bot` returns `InternalRuntimeConfig` (alias `BotConfig`) with `intents` already resolved to a number via `resolveGatewayIntents`. `config.http` (alias `HttpConfig`) defaults `port: 8080`, omits `intents`, requires `publicKey`+`applicationId`, and — inside a Cloudflare Worker — stashes the config on `BaseClient._seyfertCfWorkerConfig` so `getRC()` never touches the filesystem (`src/index.ts:100`).
 - Only `locations.base` is required; other location keys join to `process.cwd()/<base>/<value>` at load time.
-- Errors at `start()` time: missing file → `NO_SEYFERT_CONFIG`; file found but import threw → `SEYFERT_CONFIG_LOAD_ERROR` (original error as `cause`); empty/bad token → `INVALID_TOKEN`. Narrow with `SeyfertError.is(err, 'NO_SEYFERT_CONFIG')`.
+- Errors at `start()` time: missing file → `NO_SEYFERT_CONFIG`; file found but import threw → `SEYFERT_CONFIG_LOAD_ERROR` (original error as `cause`); empty/bad token → `INVALID_TOKEN`. Narrow with `SeyfertError.is(err, 'NO_SEYFERT_CONFIG')` — NEVER on message text. `SeyfertError.message` is `metadata.detail` whenever that string differs from the code's catalog entry (compared lowercased, whitespace-collapsed, trailing dot stripped), else the catalog message, else a Title-Cased form of an unknown code (`src/common/it/error.ts:53-58,155-177`), so wording shifts between versions: a bad token now reads `token is not a string`, not `Invalid token.` (`src/client/base.ts:383`). `code` and `metadata` are stable; `detail` is a reserved metadata key on any error you construct.
 - Skip the file entirely (tests, monorepos) by passing `getRC` in client options — see recipe below.
 
 ## The three clients
@@ -128,6 +128,7 @@ intents: GatewayIntentBits.NonPrivilaged | GatewayIntentBits.OnlyPrivilaged // t
 - `message.content` is EMPTY without `MessageContent` (privileged) — the classic blank-prefix-message bug.
 - The cache gates what it stores by intent (`hasIntent`) — missing cache entries are often a missing-intent problem. `config.http` ignores intents entirely.
 - Do NOT assume `32767` is "all intents" — it omits bit 15 (`MessageContent`) and everything above it.
+- A shard dispatches `GUILDS_READY` as soon as it has no pending guilds — and `botReady` fires once EVERY shard has (`src/client/client.ts:249-255`) — including bots whose `intents` exclude `Guilds`, where `pendingGuilds` is never populated at all (the guard is `if (!this.pendingGuilds?.size)`, `src/websocket/discord/shard.ts:458-473`). Do NOT add the `Guilds` intent merely to make a bot start: `botReady`, and an `uploadCommands()` called inside it, run fine on an intent set without it. With `Guilds` requested, `GUILDS_READY` still waits for every guild from `READY` to arrive via `GUILD_CREATE`/`GUILD_DELETE` (`shard.ts:476-492`).
 
 Per-environment override:
 
@@ -153,7 +154,7 @@ export default createEvent({
 });
 ```
 
-- `once` defaults to `false`. `run` is typed `Awaitable<unknown>` (widened from `void` so a handler may `return` a value, e.g. `return ctx.write(...)`; dev builds ≥ `28477111245`).
+- `once` defaults to `false`. `run` is typed `Awaitable<unknown>` (widened from `void` so a handler may `return` a value, e.g. `return ctx.write(...)`; shipped in `5.0.0`).
 - Gateway handlers receive `(payload, client, shardId)`; CUSTOM (non-gateway) handlers receive `(...yourArgs, client)` — NO trailing `shardId`.
 - One handler per event `name` — a second file with the same name OVERWRITES the first. Combine logic instead.
 - Some payloads are TUPLES: `voiceStateUpdate` → `[state, old?]`, `voiceChannelStatusUpdate` → `[status, channel?]` (channel resolved). Destructure the first param.
@@ -214,12 +215,15 @@ export default createEvent({
 
 `Client` shards internally by default (`client.gateway` is a `ShardManager`). Reach for `WorkerManager` only for parallelism across threads/processes.
 
-`WorkerManagerOptions.mode` is a discriminated union (`src/websocket/discord/shared.ts:99-114`):
+`WorkerManagerOptions.mode` is a discriminated union (`src/websocket/discord/shared.ts:105-120`):
 - `'threads'` (DEFAULT) — `path` required; `node:worker_threads`.
 - `'clusters'` — note PLURAL; `path` required; `node:cluster` processes. `'cluster'` is invalid.
 - `'custom'` — `adapter: CustomManagerAdapter` required; `path` optional.
 
-Other options: `workers?`, `shardsPerWorker?` (default 16), `totalShards?`, `shardStart?`/`shardEnd?`, `heartbeaterInterval?` (default 15000), `presence?`, `resharding?`, `getRC?`, `token`, `intents`.
+Other options (`WorkerManagerOptionsBase`, `src/websocket/discord/shared.ts:75-103`): `workers?`, `shardsPerWorker?`, `workerEnv?`, `totalShards?`, `shardStart?`/`shardEnd?`, `heartbeaterInterval?` (default 15000), `presence?`, `resharding?`, `getRC?`, `token`, `intents`.
+
+- `shardsPerWorker` defaults to **8**, not 16 (`src/websocket/constants/index.ts:31`) — the option's own JSDoc still reads `@default 16` and is stale (`shared.ts:84-87`). Worker count is derived after defaults merge as `workers ??= Math.ceil(totalShards / shardsPerWorker)` (`src/websocket/discord/workermanager.ts:652-654`), so a config that sets neither value spawns roughly twice as many workers as it used to; set `shardsPerWorker` (or `workers`) explicitly to pin the thread/process count.
+- `workerEnv?: Readonly<Record<string, string>>` adds environment variables to every spawned worker in every mode, spread FIRST so Seyfert's own `SEYFERT_SPAWNING`/`SEYFERT_WORKER_*` keys win on collision (`shared.ts:78-82`, applied at `workermanager.ts:261-268`). Under `mode: 'threads'` workers are spawned with `env: { ...process.env, ...env }` (`workermanager.ts:272-274`), so the parent's environment — `BOT_TOKEN`, `DATABASE_URL`, anything a `.env` loader set — reaches the worker file; a thread worker previously saw only the `SEYFERT_*` keys, which is why `process.env.X` read `undefined` inside a worker's `seyfert.config`. A `mode: 'custom'` adapter receives the same merged object as the second argument of `spawn(workerData, env)` (`shared.ts:70-73`).
 
 ```ts
 // manager.ts (main process)

@@ -15,6 +15,36 @@ For **core** APIs, Seyfert source wins over docs. For official `@slipher/*` pack
 
 This skill targets **Seyfert v5**. If a target project has an installed `seyfert` version lower than `5.0.0`, treat that package as **outdated**: it is authoritative for preserving and safely editing that project's existing code, but it is **not** evidence for changing this skill's v5 guidance. For the skill itself, resolve framework truth from Seyfert v5 source: the current Git repository HEAD, a v5 checkout, or v5 source explicitly provided by the user.
 
+### Release boundary — verified at `97bae35`, stable is `5.0.0`
+
+Core guidance here is verified against Seyfert `main` at commit `97bae35` (2026-08-22). npm `latest` is **`5.0.0`, published 2026-07-11**; everything merged after that date ships only on the `dev` tag (`5.0.1-dev-*`) and on `main`. **Check the installed version before using anything in this subsection** — on a plain `seyfert@5.0.0` install these APIs are absent and this behavior does not apply.
+
+Post-`5.0.0`, **behavior changed on an API that already existed** — the dangerous class, because 5.0.0 code that looks wrong against these notes is actually correct for 5.0.0:
+
+- `shardsPerWorker` default `16` → `8`, so worker count roughly doubles when neither it nor `workers` is set.
+- `Attachment#setSpoiler(true)` sets `is_spoiler` instead of prefixing the filename with `SPOILER_`.
+- Proxy route `guilds(id)['bulk-bans']` → `guilds(id)['bulk-ban']` (singular).
+- `ModalSubmitInteraction#getFiles(customId)` returns only that component's uploads, not every resolved attachment.
+- Mentionable select menus and `UserSelectMenuInteraction#members` map only values present in `resolved`, so those arrays no longer line up with `.values` (`UserSelectMenuInteraction#users` stays an unfiltered 1:1 map).
+- Custom-event collectors receive the argument tuple as their first parameter.
+- `ShardHeart.ackTimeout` removed; a missed heartbeat ACK is handled on the next tick.
+- A `/g` or `/y` customId `RegExp` returns the same verdict on every interaction instead of alternating hit/miss (`lastIndex` is saved and restored).
+- `SeyfertError#message` is derived from `metadata.detail` — never narrow on message text (`code` was always the stable key).
+- Equal-`position` role ties break by snowflake, so hierarchy sorts and `bannable()`/`kickable()` can differ.
+- `WorkerManager.send`/`getShardInfo`/`getWorkerInfo` throw `WORKER_NOT_FOUND` for an unknown worker id; `5.0.0` threw `INTERNAL_ERROR` from those three (the `WORKER_NOT_FOUND` code itself already exists in `5.0.0`).
+- Proxy route `voice.region` → `voice.regions` (plural).
+
+Post-`5.0.0`, **new API** — using these against `5.0.0` is a compile or runtime error, not a behavior difference:
+
+- `WorkerManagerOptions.workerEnv`, `WorkerClient#sendGatewayPayload`.
+- `GuildRole.comparePositions` (static) / `role.comparePositionTo`.
+- `createAttachmentOption({ file_types })`, `FileUpload#setFileTypes`.
+- `ResolvedChannel.permissions` / `.appPermissions` on interaction-resolved channels.
+- `Message#channelType`; `GroupDMChannelStructure` as its own structure.
+- Proxy routes `oauth2.applications['@me']`, `skus(id).subscriptions`, `guilds(id).onboarding`, `guilds(id)['incident-actions']`; `SKuRoutes` renamed `SKURoutes`.
+
+Everything else in this skill is in `5.0.0`.
+
 ## How To Use This File
 
 `references/pages/**` has a per-URL note with a "Doc vs Source Corrections" section for each page. This file is the **curated, cross-cutting** correction set — the high-impact items that bite across many tasks. Read it before trusting any docs example for a typed API.
@@ -57,7 +87,7 @@ Apply these unless the *installed* version proves otherwise.
 - Still-separate augmentable **interfaces**: `GlobalMetadata`, `ExtendContext`, `ExtraProps`, `InternalOptions` (`withPrefix`, `asyncCache`), `ExtendedRC`/`ExtendedRCLocations`, `CustomEvents`, `CustomStructures`. `Cache` is a runtime **class**, not a `SeyfertRegistry` key; type custom cache resources with an explicit `interface Cache { ... }` augmentation or a local cast at the access site.
 
 ### Middleware
-- The callback arg is `{ context, next, stop }` — **there is no `pass`** (`shared.ts:55` `MiddlewareContext`; `StopFunction = (error?: string | null) => void`). Removed before the current verified source (commit `22eb832` "replace middleware pass() with stop()").
+- The callback arg is `{ context, next, stop }` — **there is no `pass`** (`shared.ts:55` `MiddlewareContext`; `StopFunction = (error?: string | null) => void`). `pass()` and the `PassFunction` type were removed before the `5.0.0` release; no stable v5 release has them.
 - `stop("reason")` denies → routes to `onMiddlewaresError`. `stop()` / `stop(null)` **silently skips** (no run, no error) — this is the old `pass()`. `next(data)` attaches typed metadata read via `ctx.metadata.<name>`.
 - A middleware that **throws** (sync) or returns a **rejected promise** (async) rejects the runner → `onInternalError` (with the thrown error) — it is an internal error, NOT a denial, and the runner does not log it. Only `stop('reason')` is a denial. (Earlier a sync throw → `onInternalError` but an async rejection diverged to `onMiddlewaresError`; now unified. `chat.ts` `__runMiddlewares`.)
 
@@ -70,6 +100,7 @@ Apply these unless the *installed* version proves otherwise.
 - Custom prefix parsers subclass `HandleCommand`, which is **not root-exported**: `import { HandleCommand } from 'seyfert/lib/commands/handle'`. Register via `client.setServices({ handleCommand: CustomHandleCommand })`.
 - Prefix commands need `declare module 'seyfert' { interface InternalOptions { withPrefix: true } }`; `ctx.message` is only present on real prefix invocations; prefix `ctx.modal(...)` throws (text commands cannot open Discord modals).
 - Channel narrowing (commit "add channel narrowing guards"): `CommandContext.inGuild()` narrows to a guild context; channel structures expose `this is X` guards in `structures/channels.ts` — `isTextable`, `isGuildTextable`, `isDM`, `isThread`, `isThreadOnly`, `isVoice`, `isTextGuild`, `isStage`, `isMedia`, `isForum`, `isNews`, `isCategory`, `isDirectory`, `isGuild`, `isNamed`. **There is no `isSendable()`.** `createChannelOption` `channel_types` are keyed by `SeyfertChannelMap` (`shared.ts:138`).
+- **Role hierarchy is comparator-based, not `position` subtraction.** `GuildRole.comparePositions(a, b)` (static) / `role.comparePositionTo(other)` break an equal-`position` tie by snowflake with the **lower id ranking higher**, returning `0` only for the same role (`structures/GuildRole.ts:34-37,45-46`). Positive means the FIRST role is higher, so a highest-first sort is `.sort((a, b) => GuildRole.comparePositions(b, a))`. `member.roles.sorted()`/`highest()`, `client.members.sortRoles()`, and `member.manageable()` (which `bannable()`/`kickable()`/`moderatable()` gate on) all route through it — a hand-rolled `b.position - a.position` disagrees with the framework on ties.
 
 ### i18n
 - `ctx.t` returns a named `SeyfertLocale` proxy (commit "preserve ctx.t typing by returning a named SeyfertLocale alias"): `type SeyfertLocale = __InternalParseLocale<DefaultLocale> & { get(locale?: string): DefaultLocale }` (`langs/router.ts:60`). Resolve a value with `ctx.t.some.path.get(locale?)`. `DefaultLocale` is derived from `SeyfertRegistry.langs` (`shared.ts:26`) — do not augment `DefaultLocale` directly.
@@ -82,10 +113,11 @@ Apply these unless the *installed* version proves otherwise.
 - `start()` does **not** upload commands; `client.uploadCommands(...)` is separate (`base.ts`).
 - `seyfert.config` resolves `.js/.mjs/.cjs/.ts/.mts/.cts` from `process.cwd()` (not only `.mjs`). `config.http` requires `publicKey` **and** `applicationId`, omits `events` from `locations`, and defaults `port` to `8080`; `config.bot` has no default port. A client option `getRC` can bypass file-based config.
 - `RuntimeConfig.locations` only requires `base`; `commands`/`langs`/`events`/`components` are optional.
-- `Logger`, `LogLevels`, `LoggerOptions`, `CustomizeLoggerCallback`, and `AssignFilenameCallback` are all root exports of `seyfert` (`src/index.ts` re-exports them from `./common`). Published builds predating the logger-export fix only expose the non-`Logger` names via `seyfert/lib/common` — prefer the root import; fall back to the deep path only if the installed version proves it lacks them.
+- `Logger`, `LogLevels`, `LoggerOptions`, `CustomizeLoggerCallback`, and `AssignFilenameCallback` are all root exports of `seyfert` (`src/index.ts` re-exports them from `./common`). Shipped in `5.0.0`; only pre-release v5 builds require the `seyfert/lib/common` deep path, so prefer the root import and fall back only if the installed version proves it lacks them.
+- **Never narrow a `SeyfertError` on its message text.** `.message` is `metadata.detail` whenever that string differs from the code's catalog entry (compared lowercased, whitespace-collapsed, trailing dot stripped), else the catalog message, else a Title-Cased form of an unknown code (`common/it/error.ts:53-58,155-177`). `code` and `metadata` are untouched — use `SeyfertError.is(err, 'CODE')` (`error.ts:39-43`). A bad token now reads `token is not a string`, not `Invalid token.` (`client/base.ts:383`). `detail` is a reserved metadata key. `WorkerManager.send`/`getShardInfo`/`getWorkerInfo` throw `WORKER_NOT_FOUND`, not `INTERNAL_ERROR`, for an unknown worker id (`websocket/discord/workermanager.ts:160-164`).
 
 ### Events
-- Event `run` return type is **`Awaitable<unknown>`** (widened from `Awaitable<void>`; `createEvent` `src/index.ts:70`, `ClientEvent` `events/event.ts:32`, `EventValues` `events/handler.ts:49`), so handlers may `return` a value. `CallbackEventHandler` was already `=> unknown`. Landed in dev builds ≥ `28477111245` (older builds/docs still say `void`).
+- Event `run` return type is **`Awaitable<unknown>`** (widened from `Awaitable<void>`; `createEvent` `src/index.ts:70`, `ClientEvent` `events/event.ts:32`, `EventValues` `events/handler.ts:49`), so handlers may `return` a value. `CallbackEventHandler` was already `=> unknown`. Shipped in `5.0.0` (older docs still say `void`).
 - Custom events: `client.events.runCustom(name, ...args)` (alias `emit`); the **client is auto-injected** as the last arg of `run` (don't pass it). Built-in custom events include `commandsLoaded`, `componentsLoaded`, `uploadCommands` (`events/event.ts:7`). An event file may default-export an **array** of `createEvent` objects. `events.reload*` throws `SeyfertError('RELOAD_NOT_SUPPORTED')` on Cloudflare Workers.
 
 ### Plugins
@@ -98,7 +130,7 @@ Apply these unless the *installed* version proves otherwise.
 - Sharding `mode` values are `'clusters'` (plural), `'threads'`, `'custom'` — **not `'cluster'`** (`websocket/discord/shared.ts`).
 - Gateway intent helpers preserve the misspellings `NonPrivilaged` / `OnlyPrivilaged` — match the source spelling.
 - The REST default user-agent string may still say `v4.0.0` — not a version signal.
-- `Routes` from `seyfert` are **types only** (no runtime value export); the runtime route proxy is `client.proxy` (getter at `api/api.ts:139`, `Router` in `api/Router.ts`).
+- `Routes` from `seyfert` are **types only** (no runtime value export); the runtime route proxy is `client.proxy` (getter at `api/api.ts:139`, `Router` in `api/Router.ts`). Route keys mirror Discord's real paths and DO change: `guilds(id)['bulk-ban']` is singular (`bulk-bans` 404s, `api/Routes/guilds.ts:243`) and `voice.regions` is plural (`api/Routes/voice.ts:6`).
 - `@slipher/testing` and official `@slipher/*` plugins are **not** in Seyfert core. Verify the installed package in consumer work; when updating this skill, inspect current `tiramisulabs/extra/packages/*/src`, package metadata, and tests.
 
 ## Import Policy

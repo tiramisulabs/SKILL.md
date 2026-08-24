@@ -22,7 +22,7 @@ All factories are root exports from `'seyfert'` and live in `src/commands/applic
 - `createRoleOption(data)` — basic. (options.ts:142, 188)
 - `createMentionableOption(data)` — basic. (options.ts:143, 192)
 - `createChannelOption(data)` — `SeyfertChannelOption`: `channel_types?` is a readonly array of `ChannelType` values; resolved value narrows via `SeyfertChannelMap`. (options.ts:130-141, 170)
-- `createAttachmentOption(data)` — basic. (options.ts:144, 199)
+- `createAttachmentOption(data)` — `SeyfertAttachmentOption`: the basic fields PLUS `file_types?: readonly FileUploadType[]`, spread straight into the registered command payload. Not a plain basic option. (options.ts:146-147, 203-208)
 - `Options(record | SubCommand[])` decorator — root export, two overloads:
   - `Options(options: (new () => SubCommand)[])` — list of subcommand classes. (decorators.ts:161)
   - `Options<const T extends OptionsRecord>(options: LowercaseOptionsRecord<T>)` — lowercase-keyed record. (decorators.ts:162)
@@ -45,7 +45,7 @@ Autocomplete (chat.ts:63-69):
 `ReturnOptionsTypes` (chat.ts) maps each option type to its resolved value:
 - String -> `string`; Integer/Number -> `number`; Boolean -> `boolean`
 - User -> `InteractionGuildMemberStructure | UserStructure`
-- Channel -> `AllChannels` (narrowed by `channel_types`)
+- Channel -> `CommandOptionChannel` = `ResolvedChannel<SeyfertChannelMap[C]>` (narrowed by `channel_types`), degraded to `MaybeResolvedChannel` when `InferWithPrefix` is on (chat.ts:46-50,59)
 - Role -> `GuildRoleStructure`
 - Mentionable -> `GuildRoleStructure | InteractionGuildMemberStructure | GuildMemberStructure | UserStructure`
 - Attachment -> `Attachment`
@@ -168,7 +168,7 @@ const options = {
 @Options(options)
 class Move extends Command {
     async run(ctx: CommandContext<typeof options>) {
-        ctx.options.channel; // AllChannels | undefined
+        ctx.options.channel; // CommandOptionChannel | undefined — a ResolvedChannel; guild channels carry permissions/appPermissions
         ctx.options.voice;   // narrowed voice-channel type | undefined
     }
 }
@@ -225,7 +225,7 @@ import { Options, createStringOption, Command } from 'seyfert';
 class Search extends Command {}
 ```
 
-The remaining factories (`createNumberOption`, `createBooleanOption`, `createUserOption`, `createRoleOption`, `createMentionableOption`, `createAttachmentOption`) all take `{ description, required?, value?, ...localization }` and import the same way from `'seyfert'`. `createNumberOption` mirrors integer (choices/min_value/max_value/autocomplete) but allows decimals.
+The remaining factories (`createNumberOption`, `createBooleanOption`, `createUserOption`, `createRoleOption`, `createMentionableOption`) all take `{ description, required?, value?, ...localization }` and import the same way from `'seyfert'`. `createAttachmentOption` takes those PLUS `file_types?: readonly FileUploadType[]` — e.g. `createAttachmentOption({ description: 'Document', file_types: ['image', '.pdf'] })` (`options.ts:146-147,203-208`). `FileUploadType` is a media group (`'audio' | 'image' | 'video'`) or a dot-prefixed extension literal such as `'.pdf'`; max 10 entries, enforced by Discord not Seyfert (`src/types/payloads/components.ts:629`); changing the list is diffed order-insensitively and forces a command re-upload (`src/commands/handler.ts:191-201`). `createNumberOption` mirrors integer (choices/min_value/max_value/autocomplete) but allows decimals.
 
 ## Common patterns / gotchas
 
@@ -235,6 +235,7 @@ The remaining factories (`createNumberOption`, `createBooleanOption`, `createUse
 - `choices` and `autocomplete` are mutually exclusive per Discord — set one, not both, on a single option.
 - `value()`'s `data.value` is the RAW resolved value before your transform. `ok(x)` replaces the stored value with `x` (its type flows into `ctx.options`); `fail('msg')` rejects and dispatches `onOptionsError(ctx, metadata)`. For prefix/text commands, `metadata[name].parseError` carries a typed `MessageCommandOptionErrors` tuple; slash commands populate `value`/`failed` only.
 - Subcommand-based commands use the array overload: `@Options([SubA, SubB])` where each is a `SubCommand` class — not a record.
+- Channel options resolve to `ResolvedChannel`, NOT `AllChannels`. A resolved **guild** channel already carries `permissions: PermissionsBitField` (invoking user) and optional `appPermissions: PermissionsBitField` (the bot, sent only when the app's bot user is in the guild) — read them instead of fetching the channel and recomputing overwrites (`src/structures/channels.ts:784-800`, materialized in `channelFrom` at `:465-478`). `ctx.options.<channelOption>` is `CommandOptionChannel = ResolvedChannel<SeyfertChannelMap[C]>`, degraded to `MaybeResolvedChannel` (both fields optional) once `InferWithPrefix` is on (`chat.ts:46-50,59`); DM/GroupDM options carry neither field. The same type flows through `OptionResolver.getChannel` (`src/commands/optionresolver.ts:160-161`), `ModalSubmitInteraction`/`ModalContext.getChannels`, and `ChannelSelectMenuInteraction.channels`.
 
 ## Doc vs Source Corrections
 

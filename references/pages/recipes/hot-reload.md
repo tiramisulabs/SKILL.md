@@ -144,7 +144,7 @@ export default class ReloadOne extends Command {
 
 ### Handling the Cloudflare guard with SeyfertError.is
 
-Every reload method throws `SeyfertError('RELOAD_NOT_SUPPORTED')` on edge/HTTP-only runtimes. Narrow it with the typed `SeyfertError.is(error, code)` helper (src/common/it/error.ts:39) rather than string-matching.
+Every reload method throws `SeyfertError('RELOAD_NOT_SUPPORTED')` on edge/HTTP-only runtimes. Narrow it with the typed `SeyfertError.is(error, code)` helper (src/common/it/error.ts:39-43) rather than string-matching.
 
 ```ts
 import { SeyfertError } from 'seyfert';

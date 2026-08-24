@@ -21,7 +21,7 @@ A single command class can run as BOTH a slash command and a prefix command — 
 - `class HandleCommand` — defined in `src/commands/handle.ts:64`. NOT root-exported: the `commands` barrel re-exports only `type CommandFromContent` from this file (`src/commands/index.ts:11`). To subclass it use a deep import: `import { HandleCommand } from 'seyfert/lib/commands/handle'`.
   - `argsParser(content: string, command, message): Record<string, string>` — `handle.ts:492`. Default regex `/-(.*?)(?=\s-|$)/gs`: options are introduced by `-name` and the value runs until the next ` -` or end of string. Maps parsed `{ name: value }` onto declared option names.
   - Override and register via `client.setServices({ handleCommand: MyHandleCommand })` — pass the class, NOT an instance (`src/client/base.ts:309,1400-1405`). (v5 change: it takes the constructor.)
-- `ctx.modal(...)` throws `SeyfertError('CANNOT_USE_MODAL')` ("Cannot use modal without an interaction.") when invoked from a prefix command (no interaction) — `chatcontext.ts:102`, `src/common/it/error.ts:101`. Narrow with `SeyfertError.is(err, 'CANNOT_USE_MODAL')` if you catch it.
+- `ctx.modal(...)` throws `SeyfertError('CANNOT_USE_MODAL')` ("Cannot use modal without an interaction.") when invoked from a prefix command (no interaction) — `chatcontext.ts:102`, `src/common/it/error.ts:112`. Narrow with `SeyfertError.is(err, 'CANNOT_USE_MODAL')` if you catch it.
 
 ### Context behavior under prefix vs slash (verified)
 

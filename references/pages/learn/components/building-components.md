@@ -37,7 +37,7 @@ SelectMenu builders — `src/builders/SelectMenu.ts`
 
 ComponentCommand (how customId is consumed) — `src/components/componentcommand.ts`
 - `abstract class ComponentCommand` with `abstract componentType: keyof ContextComponentCommandInteractionMap` (`'Button' | 'StringSelect' | 'UserSelect' | 'RoleSelect' | 'MentionableSelect' | 'ChannelSelect'`).
-- `customId?: string | RegExp` — internal `_filter` matches exact string equality OR `customId.match(RegExp)`; optional `filter(ctx): boolean | Promise<boolean>` runs after the customId check.
+- `customId?: string | RegExp` — internal `_filter` delegates to `matchesCustomId` (`src/components/customId.ts:3-8`, not root-exported): string -> `===`, RegExp without `/g`/`/y` -> `.test()`, RegExp with `global` or `sticky` -> `value.search(re)`, which saves and restores `lastIndex` (so a stateful pattern returns the same verdict on every interaction instead of alternating hit/miss; `/y` anchors at index 0). `_filter` no longer calls `String#match`, but re-extracting captures with `.match()` inside `run` is still the right pattern. Optional `filter(ctx): boolean | Promise<boolean>` runs after the customId check.
 - `abstract run(ctx: ComponentContext<this['componentType']>)`.
 - `middlewares: readonly (keyof ResolvedRegisteredMiddlewares)[] = []` (readonly in v5 — no `.push`).
 - Lifecycle hooks: `onBeforeMiddlewares`, `onAfterRun(ctx, error)`, `onRunError(ctx, error)`, `onMiddlewaresError(ctx, error, metadata)`, `onInternalError(client, component, error?)` — note v5 signature now passes the offending `component` BEFORE `error`.

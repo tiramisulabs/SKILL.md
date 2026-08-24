@@ -226,7 +226,7 @@ export default class MyCommand extends Command {
 - **`customize` is last-write-wins, global.** It replaces the single global callback for ALL loggers. To extend rather than replace, snapshot `getCustomizer()` and call it inside your new callback (see example 7).
 - **Color is stripped only in files.** Console output keeps ANSI colors from `colorFunctions`; file writes go through `stripColor`.
 - **No empty `new Logger()`.** The constructor requires an options object; pass at least `{}` is NOT valid — give it a `name` (TS requires the argument). For app subsystems always set `name`.
-- **`clearLogs()` only touches `Logger.dirname`.** It reads that directory under `process.cwd()`, closes any open streams, and unlinks files — safe to call on a schedule for log rotation.
+- **`clearLogs()` only touches `Logger.dirname`.** It closes and drops EVERY stream in `Logger.streams` FIRST, then reads that directory under `process.cwd()` and unlinks every entry (`src/common/it/logger.ts:104-119`) — nothing is unlinked while a write handle is open, and a stream whose backing file already vanished is still closed. Only the `unlink` swallows errors: a `close` failure or a missing `Logger.dirname` **rejects** the returned promise, so `await` it with a `.catch()` (or inside try/catch) when rotating logs on a schedule.
 
 ## Doc vs Source Corrections
 

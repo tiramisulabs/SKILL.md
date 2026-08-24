@@ -122,7 +122,7 @@ Checkbox | CheckboxGroup | RadioGroup`. `Label.toJSON()` THROWS `MISSING_COMPONE
 `.setLength({ max, min })`, `.setValue(v)`, `.setRequired(r=true)`.
 
 Modal-only inputs:
-- `FileUpload`: `setCustomId`, `setMinValues`, `setMaxValues`, `setRequired`, `setId`.
+- `FileUpload`: `setCustomId`, `setMinValues`, `setMaxValues`, `setRequired`, `setId`, `setFileTypes(...RestOrArray<FileUploadType>)` — writes `data.file_types` (`src/builders/FileUpload.ts:65-68`). `FileUploadType` is a media group (`'audio' | 'image' | 'video'`) or a dot-prefixed extension template literal such as `'.pdf'` (`src/types/payloads/components.ts:629`); the 10-entry cap is enforced by Discord, not Seyfert.
 - `Checkbox`: `setCustomId`, `setDefault(bool)`, `setId` (no `setRequired`).
 - `CheckboxGroup`: `setCustomId`, `setOptions`/`addOptions(...RestOrArray<CheckboxGroupOption>)`,
   `setSelectionLimit({ max, min })`, `setRequired(bool)`, `setId`. `.toJSON()` THROWS
@@ -180,11 +180,13 @@ await ctx.write({ components: [container], flags: MessageFlags.IsComponentsV2 })
 
 ## Attachments — `src/builders/Attachment.ts`
 
-`AttachmentBuilder`: `.setName(name)` (sets filename), `.setDescription(d)`, `.setSpoiler(bool)`
-(prefixes `SPOILER_`), `.setFile(type: 'url'|'buffer'|'path', data)`. `buffer` accepts
+`AttachmentBuilder`: `.setName(name)` (sets filename), `.setDescription(d)`, `.setSpoiler(bool)`,
+`.setFile(type: 'url'|'buffer'|'path', data)`. `buffer` accepts
 `ReadableStream | Buffer | ArrayBuffer | Uint8Array | Uint8ClampedArray`. Resolution does real I/O at send
 time and THROWS `SeyfertError('INVALID_ATTACHMENT_TYPE')` on a non-http url, non-OK fetch, or missing path.
 Send via `ctx.write({ files: [att] })`; reference inside embeds/v2 via `attachment://<name>`.
+
+`setSpoiler(true)` sets `data.is_spoiler` and does NOT prefix the filename with `SPOILER_` (`src/builders/Attachment.ts:107-113`) — `setSpoiler(false)` only strips a pre-existing prefix — so `attachment://<name>` references keep resolving on spoilered files and the flag rides the payload as `RESTAPIAttachment.is_spoiler` (`src/types/rest/channel.ts:256-263`). The builder's `get spoiler` is `data.is_spoiler ?? filename.startsWith('SPOILER_')` (`Attachment.ts:118-120`); a received `Attachment` reads `flags & AttachmentFlags.IsSpoiler` (`1 << 3`) OR the filename prefix (`Attachment.ts:44-46`, `src/types/payloads/channel.ts:1481-1490`). Builders passed via `files:` auto-derive `filename`/`description`/`is_spoiler` into `attachments` through `resolveAttachment` (`src/builders/Attachment.ts:141-143`, `src/structures/channels.ts:391-405`, `src/structures/Interaction.ts:221-234`); `title` is copied only for a received `Attachment` — `AttachmentBuilder` has no `title` field or setter.
 
 ```ts
 const att = new AttachmentBuilder().setName('chart.png').setFile('url', 'https://e.com/c.png');

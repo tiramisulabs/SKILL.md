@@ -20,6 +20,11 @@ GuildMember (`src/structures/GuildMember.ts`):
 - `member.roles` is a getter returning an object literal: `keys` (`readonly string[]`, frozen,
   = `_roles.concat(guildId)` so it ALWAYS includes the `@everyone` role id), `list(force?)`,
   `add(id)`, `remove(id)`, `permissions(force?)`, `sorted(force?)`, `highest(force?)`.
+  `sorted()`/`highest()` order via `GuildRole.comparePositions` (`src/structures/GuildRole.ts:34-37`,
+  `GuildMember.ts:144-146`): equal `position` ties break by snowflake with the **lower id ranking higher**,
+  and `0` only for the same role. Use `GuildRole.comparePositions(a, b)` (static) or
+  `role.comparePositionTo(other)` for your own sorts — never `b.position - a.position`. It returns positive
+  when the FIRST role is higher, so a highest-first sort is `.sort((a, b) => GuildRole.comparePositions(b, a))`.
 - `member.voice(mode)`: overloaded — `'cache'` → `ReturnCache<VoiceStateStructure | undefined>`;
   `'rest' | 'flow'` (default `'flow'`) → `Promise<VoiceStateStructure>`. `'flow'` = cache then REST.
 - `member.fetchPermissions(force = false)` → `Promise<PermissionsBitField>` (returns own `permissions`
@@ -68,6 +73,9 @@ Transformers / CustomStructures:
   Augment it through `declare module "seyfert"` so your custom shape flows everywhere.
 - Shorter raw access for override examples: `client.users.raw(userId, force?)`
   (`src/common/shorters/users.ts`) returns the raw `APIUser`.
+- `ChannelType.GroupDM` maps to its own `GroupDMChannelStructure` (`name: string | null`, `type: ChannelType.GroupDM`; `isDM()` narrows to it) and builds through the DM transformer instead of falling through to `BaseChannel` (`src/client/transformers.ts:50-54`, `src/structures/channels.ts:430-432`). It is part of `AllChannels`/`AllTextableChannels`/`AllNamedChannels`.
+- Interaction-resolved channels are `ResolvedChannel<T>`: the guild channel structure intersected with `permissions: PermissionsBitField` (invoking user) and optional `appPermissions` (bot user), materialized in `channelFrom` (`src/structures/channels.ts:465-478,784-800`). `MaybeResolvedChannel<T>` makes both optional.
+- Message structures expose `channelType?: TextChannelType` (`src/structures/Message.ts:48`), populated from the gateway's `channel_type` field on message events (`src/types/gateway.ts:1295`) — branch on channel kind without fetching the channel.
 
 ## Code Examples (verified)
 

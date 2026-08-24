@@ -128,7 +128,7 @@ Guild members: fetch/search/edit, roles, ban/kick, timeouts, voice, presence.
 - `add(guildId, memberId, body)` — PUT (add member via OAuth token).
 - `ban(guildId, memberId, options?)` / `unban(guildId, memberId, reason?)` / `kick(guildId, memberId, reason?)`.
 - `addRole(guildId, memberId, roleId)` / `removeRole(guildId, memberId, roleId)`.
-- `listRoles(guildId, memberId, force?)` / `sortRoles(...)` — member's roles (sorted by position).
+- `listRoles(guildId, memberId, force?)` — member's roles in cache/API order (NOT sorted); `sortRoles(guildId, memberId, force?)` — the same list ordered highest-first via `GuildRole.comparePositions` (equal `position` ties break by snowflake, lower id ranking higher — `src/structures/GuildRole.ts:34-37`, `src/common/shorters/members.ts:232-235`), NOT by raw `position` subtraction.
 - `permissions(guildId, memberId, force?)` — computed `PermissionsBitField`.
 - `timeout(guildId, memberId, time|null, reason?)` — time is **ms**; `hasTimeout(member)` — ms left or `false`.
 - `voice(guildId, memberId|'@me', force?)` — member voice state; `presence(memberId)` — cached presence.
@@ -177,7 +177,7 @@ Thread lifecycle, membership, and listing.
 ### `client.bans` — BanShorter
 Guild ban entries.
 - `create(guildId, memberId, options?)` — PUT ban; `remove(guildId, memberId, reason?)` — unban.
-- `bulkCreate(guildId, body, reason?)` — POST `…/bulk-bans`.
+- `bulkCreate(guildId, body, reason?)` — POST `…/bulk-ban` (SINGULAR; `bulk-bans` 404s — `src/api/Routes/guilds.ts:243`, `src/common/shorters/bans.ts:33`).
 - `fetch(guildId, userId, force?)` / `list(guildId, query?, force?)`.
 
 ### `client.interactions` — InteractionShorter
@@ -266,8 +266,17 @@ const roles = guild.roles.cache
 // seyfert: by id, returns an array
 const roles = (await client.roles.list(guildId))
   .filter(r => !r.permissions.has('Administrator') && !r.managed && r.id !== guildId)
-  .sort((a, b) => b.position - a.position);
+  .sort((a, b) => GuildRole.comparePositions(b, a)); // highest first — NEVER b.position - a.position
 ```
+
+> Order roles with `GuildRole.comparePositions(a, b)` (static, root export) or `role.comparePositionTo(other)`,
+> never `b.position - a.position`: equal `position` ties break by snowflake with the **lower id ranking higher**,
+> and `0` is returned only for the same role (`src/structures/GuildRole.ts:34-37,45-46`). It returns positive when
+> the FIRST role is higher, so a highest-first sort is `.sort((a, b) => GuildRole.comparePositions(b, a))`.
+> `member.roles.sorted()`/`highest()` (`src/structures/GuildMember.ts:144-146`), `client.members.sortRoles()`
+> (`src/common/shorters/members.ts:232-235`) and `member.manageable()` — which `bannable()`/`kickable()`/
+> `moderatable()` gate on (`GuildMember.ts:275,282`) — all route through it, so a hand-rolled position
+> subtraction disagrees with the framework on ties.
 
 More spots where an intermediate object collapses to a single id-based shorter call:
 
@@ -296,3 +305,12 @@ More spots where an intermediate object collapses to a single id-based shorter c
 - **`force` and `reason`**: pass `force: true` to skip the cache on fetch/read shorters; pass `reason` on
   mutating shorters to write the Discord audit log.
 - Proxy returns **raw snake_case JSON** with no caching or transform — only drop to it when no shorter fits.
+- **Proxy route keys mirror Discord's real paths exactly**, so they are not stable across versions:
+  `guilds(id)['bulk-ban']` is singular (`src/api/Routes/guilds.ts:243`) and `voice.regions` is plural
+  (`src/api/Routes/voice.ts:6`). `APIRoutes` also covers `oauth2.applications['@me']`, `skus(id).subscriptions`
+  (list plus `subscriptions(subId)`), `guilds(id).onboarding` and `guilds(id)['incident-actions']`
+  (`src/api/Routes/index.ts:25-26`, `guilds.ts:288-294`) — reach for `client.proxy` there instead of
+  `client.rest.request`. `SKuRoutes` is now `SKURoutes`.
+- **Decoding:** a 2xx whose content-type is neither `text/*` nor JSON resolves to an **`ArrayBuffer`**
+  (e.g. the guild widget image) and an empty body resolves to `undefined` (`src/api/api.ts:915-923`);
+  `body` accepts a top-level array (`ApiRequestBody`, `src/api/shared.ts:9`) for bulk routes.

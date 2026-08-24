@@ -238,7 +238,7 @@ async run(ctx: CommandContext) {
 
 ## Bonus: event-level Collectors (contrast, src-verified)
 
-Different API, same "collector" word. `client.collectors.create({ event, filter, run, ... })` (src/client/collectors.ts:43) listens to ANY client event, not one message. Verified v5 shape — note the `stop` arg in `run`, camelCase event name, and the corrected `CollectorRunParameters` type:
+Different API, same "collector" word. `client.collectors.create({ event, filter, run, ... })` (src/client/collectors.ts:49) listens to ANY client event, not one message. Verified v5 shape — note the `stop` arg in `run`, camelCase event name, and the corrected `CollectorRunParameters` type:
 
 ```ts
 client.collectors.create({
@@ -257,6 +257,16 @@ client.collectors.create({
 ```
 
 v5 facts (src/client/collectors.ts): option type is `CollectorRunParameters<T>` (old `CollectorRunPameters` typo removed); `run`/`filter`/`onRunError` receive `(arg, stop)`-style args; `onStop(reason)` has NO `refresh`; `run('messageCreate', ...)` internally normalizes raw gateway names and now runs EVERY collector whose filter matches (the early `break` is gone — tighten filters if you relied on first-match). Exported root names: `Collectors`, `CollectorRunParameters`, `AllClientEvents`, `ParseClientEventName`.
+
+`CollectorRunParameters<T>` branches by event kind: for a `CustomEventsKeys` event it is the argument TUPLE (`ResolveEventRunParams<T> = Parameters<CustomEvents[T]>`, with NO injected client); for a gateway/client-name event it stays the unwrapped transformed value (`src/client/collectors.ts:17-19`, `src/events/handler.ts:38-45`). A custom-event collector must destructure:
+
+```ts
+client.collectors.create({
+  event: 'commandsLoaded',
+  filter: ([metadata]) => metadata.total > 0,
+  run: ([metadata], stop) => stop('done'),
+});
+```
 
 ## Agent Guidance
 

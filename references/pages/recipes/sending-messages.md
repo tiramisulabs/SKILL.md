@@ -38,7 +38,7 @@ Builders (all exported from 'seyfert' via src/builders/index.ts):
 - `Button` — `.setCustomId(id)`, `.setLabel(label)`, `.setStyle(ButtonStyle)`, `.setURL(url)` for link buttons, `.setDisabled(bool)` (src/builders/Button.ts). NOTE: the v4 `.disabed`/`.disabled` typo property is gone — use `.setDisabled(...)`.
 - `StringSelectMenu` — `.setCustomId(id)`, `.addOption(...RestOrArray<StringSelectOptionResolvable>)`, `.setPlaceholder()`, `.setValuesLength({ min, max })` (src/builders/SelectMenu.ts).
 - `StringSelectOption` — `.setLabel(label)`, `.setValue(value)`, `.setDescription()`, `.setDefault()` (src/builders/SelectMenu.ts).
-- `AttachmentBuilder` — `.setName(name)`, `.setFile(type, data)` where type is `'url' | 'path' | 'buffer' | ...`, `.setDescription()`, `.setSpoiler(bool)` (src/builders/Attachment.ts, line 41). Pass instances via `body.files`.
+- `AttachmentBuilder` — `.setName(name)`, `.setFile(type, data)` where type is `'url' | 'path' | 'buffer' | ...`, `.setDescription()`, `.setSpoiler(bool)` — sets `data.is_spoiler`, it does NOT rename the file to `SPOILER_<name>` (`src/builders/Attachment.ts:107-113`), so `attachment://<name>` references stay valid. Pass instances via `body.files`; builders passed there auto-derive `filename`/`description`/`is_spoiler` into `attachments` (`src/structures/channels.ts:391-405`); `title` is carried only for a received `Attachment`, since `AttachmentBuilder` has no `title` field or setter.
 - `PollBuilder` — `.setQuestion({ text })`, `.setAnswers(...answers)`, `.setDuration(hours)`, `.allowMultiselect(bool)` (validates on `toJSON()` in v5 — a question and answers are required).
 - `ButtonStyle` / `MessageFlags` are discord-api-types enums re-exported from 'seyfert'.
 

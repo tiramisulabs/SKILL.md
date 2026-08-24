@@ -35,7 +35,7 @@ await ctx.write({ content: 'Confirm?', components: [buttons, channels] });
 `src/components/componentcommand.ts`. File-based: `export default` a class in the configured `components` dir (config `locations.components`). Survives restarts (unlike collectors). Programmatic: `client.components.set([...])`.
 
 - `abstract componentType: keyof ContextComponentCommandInteractionMap` — `'Button' | 'StringSelect' | 'UserSelect' | 'RoleSelect' | 'MentionableSelect' | 'ChannelSelect'` (SINGULAR `'Button'`). Use `componentType = 'Button' as const`.
-- `customId?: string | RegExp` — declarative match. `_filter` checks customId FIRST (string `===` or `RegExp.match`), then optional `filter?(ctx): boolean | Promise<boolean>`. With neither, matches EVERY interaction of that type (footgun).
+- `customId?: string | RegExp` — declarative match. `_filter` checks customId FIRST via internal `matchesCustomId` (`src/components/customId.ts:3-8`; NOT root-exported): string -> `===`, RegExp without `/g`/`/y` -> `.test()`, RegExp with `global` or `sticky` -> `value.search(re)`, which saves and restores `lastIndex`. A stateful (`/g`, `/y`) customId RegExp therefore returns the SAME verdict on every interaction — matching whenever the pattern occurs in the customId — instead of alternating hit/miss; a `/y` pattern is anchored at index 0. Then optional `filter?(ctx): boolean | Promise<boolean>`. With neither, matches EVERY interaction of that type (footgun).
 - `abstract run(ctx)`. `middlewares: readonly (...)[] = []` (readonly — no `.push`). Hooks: `onBeforeMiddlewares`, `onAfterRun(ctx, error)`, `onRunError(ctx, error)`, `onMiddlewaresError(ctx, error, metadata)`, `onInternalError(client, component, error?)`.
 - Engine (`handler.ts executeComponent`) runs EVERY loaded handler whose type+filter match (no early `break`) — keep customIds specific to avoid double-handling. The file MUST `export default` the class or it is skipped with a warning.
 
@@ -61,6 +61,8 @@ export default class Confirm extends ComponentCommand {
 - **NO `editResponse`** (removed in v5 — use `editOrReply(body, true)` for the Message). `ModalContext.editResponse` still exists.
 - Fetchers: `channel(mode?)`, `guild(mode?)`, `me(mode?)` — `mode = 'cache'|'rest'|'flow'` (`'cache'` may be sync, others Promise).
 - Guards: `isButton()`, `isStringSelectMenu()`, `isUserSelectMenu()`, `isRoleSelectMenu()`, `isChannelSelectMenu()`, `isMentionableSelectMenu()`, `isComponent()`, `inGuild()` (-> `GuildComponentContext`). v5: `isButton()` reads `interaction.componentType`.
+- Entity selects map only values present in `resolved`: `MentionableSelectMenuInteraction.users/roles/members` and `UserSelectMenuInteraction.members` are filtered before transforming (`src/structures/Interaction.ts:779-789,827-831`) — match by `id`, never by index into `.values`.
+- `ChannelSelectMenuInteraction.channels` is `ResolvedChannel[]`, not `AllChannels[]` (`src/structures/Interaction.ts:750`): a resolved GUILD channel already carries `permissions: PermissionsBitField` (invoking user) and optional `appPermissions` (bot user, sent only when the app's bot is in the guild) — read them instead of fetching the channel and computing overwrites (`src/structures/channels.ts:784-800`).
 
 After a guard, read selected values via `ctx.interaction.values` (string selects, typed by `StringSelectValues`) or `ctx.interaction.users/roles/channels/members` (entity selects). Use `update`/`deferUpdate` to mutate the originating message; `write`/`deferReply` for a new (optionally ephemeral) response. Exactly one ack per interaction or Discord shows "interaction failed".
 
@@ -112,7 +114,7 @@ Modal top level accepts ONLY `Label | TextDisplay` (`ModalBuilderComponents`). E
 - `Modal`: `.setTitle(t)` + `.setCustomId(id)` (both required — `toJSON()` THROWS `MISSING_MODAL_TITLE`/`MISSING_MODAL_CUSTOM_ID`). `.setComponents(arr: ModalBuilderComponents[])` takes a SINGLE array (NOT rest); `.addComponents(...)` is rest-or-array. `.run(cb)` registers an inline submit callback keyed by user id (default expiry 10 min; Discord emits no cancel event).
 - `Label`: `.setLabel`, `.setDescription`, `.setComponent(one)` — holds exactly ONE component (`LabelBuilderComponents = TextInput | BuilderSelectMenus | FileUpload | Checkbox | CheckboxGroup | RadioGroup`). `toJSON()` THROWS `MISSING_COMPONENT`.
 - `TextInput`: `.setCustomId`, `.setStyle(TextInputStyle.Short|Paragraph)`, `.setPlaceholder`, `.setLength({max,min})`, `.setValue`, `.setRequired`.
-- `FileUpload`: `.setCustomId`, `.setId(n)`, `.setMinValues`, `.setMaxValues`, `.setRequired`.
+- `FileUpload`: `.setCustomId`, `.setId(n)`, `.setMinValues`, `.setMaxValues`, `.setRequired`, `.setFileTypes(...RestOrArray<FileUploadType>)` — restricts accepted uploads declaratively instead of validating inside `run` (`src/builders/FileUpload.ts:65-68`). `FileUploadType` is a media group (`'audio' | 'image' | 'video'`) or a dot-prefixed extension literal such as `'.pdf'`; max 10 entries, enforced by Discord not Seyfert (`src/types/payloads/components.ts:629`).
 - `Checkbox`: `.setCustomId`, `.setId`, `.setDefault(bool)`. `CheckboxGroup`/`RadioGroup`: `.setCustomId`, `.setId`, `.setOptions/.addOptions` (`CheckboxGroupOption`/`RadioGroupOption` with `.setLabel/.setValue/.setDescription/.setDefault`), `.setRequired`; CheckboxGroup also `.setSelectionLimit({max,min})`. Both THROW `INVALID_OPTIONS_LENGTH` unless 2–10 options. `RadioGroupOption.toJSON()` also throws on missing label/value; `CheckboxGroupOption` does not.
 - `TextDisplay`: `.setContent(string)`, `.setId(n)` (top-level static text; method is `setContent`, NOT `content`).
 
@@ -129,7 +131,7 @@ await ctx.modal(modal);
 ### ModalCommand + ModalContext
 `src/components/modalcommand.ts` — `customId?: string | RegExp` and/or `filter?`, `abstract run(ctx: ModalContext)`, same hooks (`onInternalError(client, modal, error?)`). Value readers on `ModalContext` keyed by the WRAPPED component's customId (NOT the Label's):
 - `getInputValue(id, required?)` -> `string | string[] | undefined` (array for value-array components — narrow before string use).
-- `getRadioValues(id,req?)`->`string`, `getCheckboxValues`->`string[]`, `getCheckbox`->`boolean`, `getFiles`->`Attachment[]`, `getUsers/getRoles/getChannels/getMentionables`->resolved arrays.
+- `getRadioValues(id,req?)`->`string`, `getCheckboxValues`->`string[]`, `getCheckbox`->`boolean`, `getFiles(customId)`->`Attachment[]` — only THAT component's own uploads, not every attachment resolved on the modal (`src/structures/Interaction.ts:1052-1060`); `getUsers/getRoles/getMentionables`->resolved arrays, `getChannels`->`ResolvedChannel[]` (`src/structures/Interaction.ts:913-915`, `src/components/modalcontext.ts:72-74`).
 - All throw `SeyfertError('INTERNAL_ERROR')` when `required:true` and absent. ModalContext also has `write/editOrReply/deferReply/update/deferUpdate/editResponse(STILL EXISTS)/followup/t/author/member/guildId/inGuild()`.
 
 ```ts
@@ -150,7 +152,7 @@ export default class ProfileEdit extends ModalCommand {
 ### Modal waits / inline / RegExp routing
 - `ctx.modal(modal)` / `interaction.modal(modal)` -> `Promise<undefined>`. With options -> `ctx.modal(modal, { waitFor: ms })` -> `Promise<ModalSubmitInteraction | null>` (await submit inline; `null` on timeout). The ONLY option is `waitFor` (no `idle`/`timeout`). Respond to the RETURNED submission, not the original ctx.
 - Modals are interaction-only: on a prefix (message) context `ctx.modal` throws `SeyfertError('CANNOT_USE_MODAL')` (catch via `SeyfertError.is(err, 'CANNOT_USE_MODAL')`). You cannot show a modal after already replying/deferring.
-- Encode per-entity state in a RegExp customId (e.g. `report-<id>`); `_filter` runs `.match()` before `run`, then re-extract inside `run`.
+- Encode per-entity state in a RegExp customId (e.g. `report-<id>`); `_filter` runs the customId match through `matchesCustomId` (`src/components/customId.ts:3-8`) before `run`; re-extracting captures with `.match()` inside `run` is still the right pattern.
 
 ```ts
 // open with the target id baked in, route by RegExp
@@ -176,7 +178,7 @@ export default class ReportHandler extends ModalCommand {
 
 Options (`ListenerOptions`): `timeout?` (absolute ms), `idle?` (inactivity ms, reset per matched+filtered interaction), `filter?(i)`, `onPass?(i)` (filter rejected — ack other users here), `onStop?(reason, refresh)`, `onError?(i, err, stop, refresh)` (callback threw; logged if absent).
 Result: `run<T>(customId, cb)`, `stop(reason?)`, `waitFor<T>(customId, timeout?)` -> `Promise<T|null>`, `resetTimeouts()`.
-- `customId` accepts `string | string[] | RegExp` (string = `===`, array = `includes`, RegExp = `.test()`). `run` callback is `(interaction, stop, refresh) => any`.
+- `customId` accepts `string | string[] | RegExp` — string = `===`, array = `includes` (`src/components/handler.ts:77-80`), RegExp without `/g`/`/y` = `.test()`, RegExp with `global` or `sticky` = `String#search` (`lastIndex` saved and restored, so a stateful pattern returns the same verdict on every interaction instead of alternating hit/miss; `/y` anchors it at index 0). All of it goes through internal `matchesCustomId` (`src/components/customId.ts:3-8`). `run` callback is `(interaction, stop, refresh) => any`.
 - `onStop` reasons (`ComponentCollectorStopReason`, exported): `'idle' | 'timeout' | 'messageDelete' | 'channelDelete' | 'guildDelete' | (string&{})`. Two refresh semantics: `onStop`'s `refresh()` RE-CREATES the collector (resurrect after idle/timeout); the `run` callback's `refresh()` only resets timers.
 
 ```ts
@@ -224,7 +226,7 @@ async function paginate(ctx: CommandContext) {
 }
 ```
 
-NOTE: `client.collectors` (`src/client/collectors.ts`) is a SEPARATE event-level API: `client.collectors.create({ event: 'messageCreate', filter, run: (arg, stop) => {}, idle, timeout, onStop, onRunError })`. v5: option type `CollectorRunParameters` (typo fixed); camelCase client event names (`'messageCreate'`, NOT `'MESSAGE_CREATE'`); runs EVERY matching collector (no first-match `break`). Don't confuse with message collectors.
+NOTE: `client.collectors` (`src/client/collectors.ts`) is a SEPARATE event-level API: `client.collectors.create({ event: 'messageCreate', filter, run: (arg, stop) => {}, idle, timeout, onStop, onRunError })`. v5: camelCase client event names (`'messageCreate'`, NOT `'MESSAGE_CREATE'`); runs EVERY matching collector (no first-match `break`). `CollectorRunParameters<T>` is the argument TUPLE for a custom event (`ResolveEventRunParams<T> = Parameters<CustomEvents[T]>`, with NO injected client) and the unwrapped transformed value for a gateway/client-name event (`src/client/collectors.ts:17-19`, `src/events/handler.ts:38-45`) — so destructure a custom-event collector: `client.collectors.create({ event: 'commandsLoaded', filter: ([metadata]) => …, run: ([metadata], stop) => … })`. Don't confuse with message collectors.
 
 ## Polls
 

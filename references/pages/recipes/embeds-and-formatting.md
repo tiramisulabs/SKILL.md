@@ -56,8 +56,16 @@ ShortDateMediumTime `S`, RelativeTime `R`); `HeadingLevel` (H1=1, H2=2, H3=3).
 
 AttachmentBuilder — `src/builders/Attachment.ts:41`:
 - Default constructor picks a random `<base64url>.jpg` filename if you set none.
-- `.setName(name)` (sets `filename`), `.setDescription(desc)`, `.setSpoiler(bool)` (toggles `SPOILER_` prefix),
-  `get spoiler` (filename starts with `SPOILER_`).
+- `.setName(name)` (sets `filename`), `.setDescription(desc)`, `.setSpoiler(bool)` — `setSpoiler(true)` sets
+  `data.is_spoiler` and does NOT rename the file (`Attachment.ts:107-113`), so `attachment://<name>` references
+  keep resolving on spoilered files; `setSpoiler(false)` only strips a pre-existing `SPOILER_` prefix. The flag
+  rides the payload as `RESTAPIAttachment.is_spoiler` (`src/types/rest/channel.ts:256-263`).
+- `get spoiler` is `data.is_spoiler ?? filename.startsWith('SPOILER_')` (`Attachment.ts:118-120`); a RECEIVED
+  `Attachment` reads `flags & AttachmentFlags.IsSpoiler` (`1 << 3`) OR the filename prefix (`Attachment.ts:44-46`).
+- Builders passed via `files:` auto-derive `filename`/`description`/`is_spoiler` into the `attachments` payload
+  through `resolveAttachment` (`src/builders/Attachment.ts:141-143`, `src/structures/channels.ts:391-405`,
+  `src/structures/Interaction.ts:221-234`); `title` is carried only for a received `Attachment` —
+  `AttachmentBuilder` has no `title` field or setter.
 - `.setFile<T>(type: 'url' | 'buffer' | 'path', data)` — `buffer` accepts
   `ReadableStream | Buffer | ArrayBuffer | Uint8Array | Uint8ClampedArray` (and async-iterable buffers).
 - Resolution (`resolveAttachmentData`) throws `SeyfertError('INVALID_ATTACHMENT_TYPE')` for a non-http URL,

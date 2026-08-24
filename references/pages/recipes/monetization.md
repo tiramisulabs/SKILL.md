@@ -23,7 +23,7 @@ Seyfert supports Discord monetization: entitlements, SKUs, premium buttons, and 
   - `createTestEntitlement(body: RESTPostAPIEntitlementBody): Promise<EntitlementStructure>`
   - `deleteTestEntitlement(entitlementId: string)`
   - `listSKUs()` → raw `APISKU[]` from the API (not transformed).
-- Monetization types — `src/types/payloads/monetization.ts`: `APIEntitlement`, `EntitlementType` (1=`Purchase`, 2=`PremiumSubscription`, 3=`DeveloperGift`, 4=`TestModePurchase`, 5=`FreePurchase`, 6=`UserGift`, 7=`PremiumPurchase`, 8=`ApplicationSubscription`), `APISKU`, `SKUType` (Durable=2, Consumable=3, Subscription=5, SubscriptionGroup=6), `SKUFlags`, `APISubscription`, `SubscriptionStatus`.
+- Monetization types — `src/types/payloads/monetization.ts`: `APIEntitlement`, `EntitlementType` (1=`Purchase`, 2=`PremiumSubscription`, 3=`DeveloperGift`, 4=`TestModePurchase`, 5=`FreePurchase`, 6=`UserGift`, 7=`PremiumPurchase`, 8=`ApplicationSubscription`), `APISKU`, `SKUType` (Durable=2, Consumable=3, Subscription=5, SubscriptionGroup=6), `SKUFlags`, `APISubscription`, `SubscriptionStatus` — `Active = 0`, `Inactive = 1`, `Ending = 2` (`src/types/payloads/monetization.ts:180-187`). `Ending` and `Inactive` SWAPPED numeric values to match Discord: compare by enum member only, and re-map any subscription status already persisted as a raw number.
 
 ## Code Examples (verified)
 
