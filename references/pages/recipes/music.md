@@ -51,7 +51,7 @@ class MusicClient extends Client {
     sendPayload: async (guildId, payload) => {
       await this.gateway.send(this.gateway.calculateShardId(guildId), payload);
     },
-    nodes: [{ host: 'localhost', port: 2333, password: 'youshallnotpass', secure: false }],
+    nodes: [{ host: process.env.LAVALINK_HOST ?? 'localhost', port: Number(process.env.LAVALINK_PORT ?? 2333), password: process.env.LAVALINK_PASSWORD ?? '', secure: process.env.LAVALINK_SECURE === 'true' }],
   });
 }
 

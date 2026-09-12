@@ -131,7 +131,7 @@ Guild members: fetch/search/edit, roles, ban/kick, timeouts, voice, presence.
 - `listRoles(guildId, memberId, force?)` — member's roles in cache/API order (NOT sorted); `sortRoles(guildId, memberId, force?)` — the same list ordered highest-first via `GuildRole.comparePositions` (equal `position` ties break by snowflake, lower id ranking higher — `src/structures/GuildRole.ts:34-37`, `src/common/shorters/members.ts:232-235`), NOT by raw `position` subtraction.
 - `permissions(guildId, memberId, force?)` — computed `PermissionsBitField`.
 - `timeout(guildId, memberId, time|null, reason?)` — time is **ms**; `hasTimeout(member)` — ms left or `false`.
-- `voice(guildId, memberId|'@me', force?)` — member voice state; `presence(memberId)` — cached presence.
+- `voice(guildId, memberId|'@me', force?)` — member voice state; `presence(guildId, memberId)` — guild-scoped cached presence.
 
 ### `client.webhooks` — WebhookShorter
 Webhooks and the messages sent through them.

@@ -1,6 +1,6 @@
 # Setup & Runtime
 
-Source-verified against the target project installed `seyfert` package or provided Seyfert source (`seyfert@5.0.0` where applicable). Covers config, the three clients, `start()`, `uploadCommands()`, `setServices`, intents, events, sharding/workers, presence, plugins, logger, and module augmentation — with copy-paste recipes.
+Source-verified against the target project's installed package or supplied source; this skill's stable baseline is the published `seyfert@5.1.0` tarball. Covers config, the three clients, `start()`, `uploadCommands()`, `setServices`, intents, events, sharding/workers, presence, plugins, logger, and module augmentation.
 
 ## Import policy
 

@@ -182,9 +182,9 @@ export default class extends Command {
 - `enum CacheFrom { Gateway = 1, Rest, Test }`. **Resource `set`/`patch` take `CacheFrom` FIRST** (`set(from, id, data)` / guild-based `set(from, id, guild, data)`) — the #1 stale-code break.
 - Cross-guild: `members.values('*')` / `count('*')` span all guilds; pass a guild id to scope. `GuildRelatedResource.flush(guild='*')` defaults to `'*'`; `GuildBasedResource.flush(guild)` has NO default — pass `'*'` to clear all.
 - Reads are SYNC with `MemoryAdapter`/`LimitedMemoryAdapter`. They return Promises only after `declare module 'seyfert' { interface InternalOptions { asyncCache: true } }` (required for Redis / `WorkerAdapter`). Use `.raw()`/`.valuesRaw()`/`.bulkRaw()` for the plain API payload.
-- Adapters (root): `MemoryAdapter` (default, `isAsync=false`, `relationships: Map<string, Set<string>>`), `LimitedMemoryAdapter`, `WorkerAdapter` (`isAsync=true`, sharded workers). Redis = external (`tiramisulabs/extra`); must satisfy the `Adapter` interface (`src/cache/adapters/types.ts`, note `bulkAddToRelationShip` capital S).
+- Adapters (root): `MemoryAdapter` (default, `isAsync=false`), `LimitedMemoryAdapter`, `WorkerAdapter` (`isAsync=true`, sharded workers). Redis = external (`tiramisulabs/extra`) and must satisfy the 5.1 `Adapter` interface: `set`/`patch` receive an `AdapterRelationship`, bulk writes receive `AdapterEntry[]`, and relationship ownership is stored atomically with each value. The older `addToRelationship`/`bulkAddToRelationShip` methods are gone.
 - `client.cache.testAdapter()` **throws `SeyfertError`** (not boolean) on the first mismatch; needs `users`+`members`+`channels`+`overwrites` enabled.
-- `LimitedCollection<K,V>` (`src/collection.ts`) is a standalone TTL/limit map: `set(key, val, ttlMs?)`, defaults `limit=Infinity, expire=0 (never), resetOnDemand=false`; `values()/entries()` yield plain data, `rawValues()/rawEntries()` carry metadata; throws on a `NaN` limit.
+- `LimitedCollection<K,V>` (`src/collection.ts`) is a standalone TTL/limit map: `set(key, val, ttlMs?)` returns whether the configured limit accepted the entry; defaults are `limit=Infinity, expire=0 (never), resetOnDemand=false`; `values()/entries()` yield plain data and `rawValues()/rawEntries()` carry metadata.
 
 ### Custom resource (subclass + Cache augmentation)
 
@@ -434,7 +434,7 @@ class MusicClient extends Client {
     defaultSearchSource: SearchSources.Youtube, // NOT defaultSearchEngine/SearchEngines (those don't exist)
     // gateway.send(shardId: NUMBER, payload) — shard id FIRST, hence calculateShardId
     sendPayload: async (guildId, payload) => this.gateway.send(this.gateway.calculateShardId(guildId), payload),
-    nodes: [{ host: 'localhost', port: 2333, password: 'youshallnotpass', secure: false }],
+    nodes: [{ host: process.env.LAVALINK_HOST ?? 'localhost', port: Number(process.env.LAVALINK_PORT ?? 2333), password: process.env.LAVALINK_PASSWORD ?? '', secure: process.env.LAVALINK_SECURE === 'true' }],
   });
 }
 // type client.hoshimi through SeyfertRegistry.client — NOT `interface Client { ... }`

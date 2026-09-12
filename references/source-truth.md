@@ -2,24 +2,24 @@
 
 ## Provenance
 
-This skill was built from three inputs:
+This skill was built from these inputs:
 
 - Rendered Vercel docs at `https://seyfert-web-git-seyfert-v5-tiramisulabs.vercel.app/docs/...`.
 - The raw docs MDX from `tiramisulabs/seyfert-web` branch `seyfert-v5` (`content/docs/**.mdx`) — faithful code examples, fetched per page.
-- Authoritative Seyfert source, chosen per task: the target project's installed `node_modules/seyfert`, the current HEAD of the Seyfert Git repository (`https://github.com/tiramisulabs/seyfert`) or a checkout of it when working on the framework, or Seyfert source explicitly provided by the user.
+- Authoritative Seyfert package/source, chosen per task: the target project's installed `node_modules/seyfert`; for this baseline, the published `seyfert@5.1.0` tarball and repository `gitHead` `c10695d24dfc6d5ad7b80d7b6dba36627a185d85`; or a supplied/current Seyfert source checkout when working on the framework.
 - Authoritative official-plugin source: the installed `@slipher/*` package in the target project; when maintaining this skill, the matching `packages/*/src`, `package.json`, and tests from current `tiramisulabs/extra`. **`@slipher/*` guidance here is verified at `tiramisulabs/extra` commit `d52665f` (2026-08-20)** — diff from that SHA when syncing, and note the packages are versioned INDEPENDENTLY of each other and of `seyfert`.
 
 For **core** APIs, Seyfert source wins over docs. For official `@slipher/*` packages, the installed version wins in consumer work and current `extra` source wins when updating this skill. For other external packages (`yunaforseyfert`, lavalink clients), verify the installed package before using docs-only APIs.
 
 ## Version Scope
 
-This skill targets **Seyfert v5**. If a target project has an installed `seyfert` version lower than `5.0.0`, treat that package as **outdated**: it is authoritative for preserving and safely editing that project's existing code, but it is **not** evidence for changing this skill's v5 guidance. For the skill itself, resolve framework truth from Seyfert v5 source: the current Git repository HEAD, a v5 checkout, or v5 source explicitly provided by the user.
+This skill targets **Seyfert v5**, with `seyfert@5.1.0` as its stable baseline. A target project's installed package remains authoritative for that project. If it differs from 5.1.0, verify version-sensitive signatures and behavior from its declarations/source before applying this guidance.
 
-### Release boundary — verified at `97bae35`, stable is `5.0.0`
+### Stable baseline — `seyfert@5.1.0`
 
-Core guidance here is verified against Seyfert `main` at commit `97bae35` (2026-08-22). npm `latest` is **`5.0.0`, published 2026-07-11**; everything merged after that date ships only on the `dev` tag (`5.0.1-dev-*`) and on `main`. **Check the installed version before using anything in this subsection** — on a plain `seyfert@5.0.0` install these APIs are absent and this behavior does not apply.
+Verified on 2026-09-12 from npm metadata and the published tarball: npm `latest` is **`5.1.0`**, the repository is `https://github.com/tiramisulabs/seyfert.git`, and the separate `dev` tag is `5.1.1-dev-*`. The 5.1.0 package records `gitHead` `c10695d24dfc6d5ad7b80d7b6dba36627a185d85`. The earlier skill snapshot at `97bae35` supplied most of this guidance; the published tarball defines the release boundary below.
 
-Post-`5.0.0`, **behavior changed on an API that already existed** — the dangerous class, because 5.0.0 code that looks wrong against these notes is actually correct for 5.0.0:
+Relative to `5.0.0`, **behavior changed on existing APIs**:
 
 - `shardsPerWorker` default `16` → `8`, so worker count roughly doubles when neither it nor `workers` is set.
 - `Attachment#setSpoiler(true)` sets `is_spoiler` instead of prefixing the filename with `SPOILER_`.
@@ -34,7 +34,7 @@ Post-`5.0.0`, **behavior changed on an API that already existed** — the danger
 - `WorkerManager.send`/`getShardInfo`/`getWorkerInfo` throw `WORKER_NOT_FOUND` for an unknown worker id; `5.0.0` threw `INTERNAL_ERROR` from those three (the `WORKER_NOT_FOUND` code itself already exists in `5.0.0`).
 - Proxy route `voice.region` → `voice.regions` (plural).
 
-Post-`5.0.0`, **new API** — using these against `5.0.0` is a compile or runtime error, not a behavior difference:
+Relative to `5.0.0`, **new API** includes:
 
 - `WorkerManagerOptions.workerEnv`, `WorkerClient#sendGatewayPayload`.
 - `GuildRole.comparePositions` (static) / `role.comparePositionTo`.
@@ -43,7 +43,15 @@ Post-`5.0.0`, **new API** — using these against `5.0.0` is a compile or runtim
 - `Message#channelType`; `GroupDMChannelStructure` as its own structure.
 - Proxy routes `oauth2.applications['@me']`, `skus(id).subscriptions`, `guilds(id).onboarding`, `guilds(id)['incident-actions']`; `SKuRoutes` renamed `SKURoutes`.
 
-Everything else in this skill is in `5.0.0`.
+Additional published 5.1.0 contracts that landed after the earlier `97bae35` snapshot:
+
+- Cache adapter writes carry ownership atomically: `set(key, value, relationship)` / `patch(...)` and `bulkSet` / `bulkPatch` use `AdapterEntry`; `addToRelationship` and `bulkAddToRelationShip` were removed.
+- Presence cache entries are guild-scoped: `MemberShorter.presence(guildId, memberId)` and `User#presence(guildId)` require a guild id.
+- `LimitedCollection#set(...)` returns whether the configured limit accepted the entry.
+- `HandleCommand#checkBotPermissions(...)` is an overridable permission hook.
+- `componentFactory(...)` materializes `ComponentType.Label` as `LabelComponent`.
+
+These contracts are present in the published 5.1.0 declarations/runtime. Do not apply them to 5.0.0 without verifying that project's package.
 
 ## How To Use This File
 

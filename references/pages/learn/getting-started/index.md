@@ -8,7 +8,7 @@ Verification status: Source-verified (the authoritative Seyfert source)
 The upstream page is a short marketing/installation intro: prerequisites (Node v18+, TypeScript v4.9+, an npm-like package manager), `npm add seyfert`, and the `@dev` github-mirror tag. It also mentions Deno/Bun support "from version 2.2.0" (stale lore — see Corrections). It carries no real API. This note keeps the install facts and grounds them in the actual `package.json` and the root exports / runtime entry points an agent needs when scaffolding a Seyfert v5 project, then adds copy-paste "first bot" recipes.
 
 ## Key APIs (verified)
-- Package name `seyfert`, version `5.0.0` — `package.json`. Root import specifier is `'seyfert'`; deep imports use `'seyfert/lib/...'`.
+- Package name `seyfert`, stable baseline `5.1.0` — published package metadata. Root import specifier is `'seyfert'`; deep imports use `'seyfert/lib/...'`.
 - `config.bot(data: RuntimeConfig)` and `config.http(data: RuntimeConfigHTTP)` — `src/index.ts:76`. `config.bot` resolves `intents` via `resolveGatewayIntents` (accepts `['Guilds']` string names OR `GatewayIntentBits` numbers). `config.http` defaults `port` to `8080` and, on a Cloudflare worker, stashes config on `BaseClient._seyfertCfWorkerConfig`.
 - `createEvent({ data: { name, once? }, run })` — `src/index.ts:68`. `once` defaults to `false`. `run` is typed `Awaitable<unknown>`. Gateway events still receive `(payload, client, shardId)`; v5 dropped the trailing `shardId` only for CUSTOM (non-gateway) events.
 - `extendContext(cb)` — `src/index.ts:119`. Callback receives the command interaction and returns extra props merged onto every command context.
@@ -211,7 +211,7 @@ const client = new Client({ plugins: definePlugins(economy) });
 - For sharded/worker setups use `WorkerClient` + `WorkerManager`; `WorkerManagerOptions` is a discriminated union over `mode` (`threads`/`clusters` need `path`, `custom` needs `adapter`).
 
 ## Doc vs Source Corrections
-- Docs say Deno/Bun supported "from version **2.2.0**" -> stale legacy versioning; current package is `seyfert@5.0.0` (`package.json`). Treat the 2.2.0 number as doc lore, not a real v5 constraint.
+- Docs say Deno/Bun supported "from version **2.2.0**" -> stale legacy versioning; this skill's stable baseline is `seyfert@5.1.0`. Treat the 2.2.0 number as doc lore, not a real v5 constraint.
 - Draft/v4 note used `interface UsingClient extends ParseClient<Client<true>>` -> in v5 `UsingClient` is a type alias (`shared.ts:43`) and cannot be interface-merged. Register through `declare module 'seyfert' { interface SeyfertRegistry { client: ParseClient<Client<true>> } }` (`plugins/types.ts:32`, resolved at `shared.ts:30`).
 - `ParseMiddlewares` REMOVED — augment `SeyfertRegistry.middlewares` with `typeof middlewares` directly (`createMiddleware` already returns the right shape).
 - Clarify (not in page): `start()` does not upload commands; `uploadCommands()` is the separate step (`base.ts:1056`).

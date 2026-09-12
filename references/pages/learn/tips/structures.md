@@ -32,7 +32,7 @@ GuildMember (`src/structures/GuildMember.ts`):
 - `member.guild(mode)`: `'cache'` → cached `GuildStructure` or undefined; else `Promise<GuildStructure>`.
 - Actions: `ban(options?: BanOptions)`, `kick(reason?)`, `edit(body, reason?)`,
   `timeout(time: number | null, reason?)` (time is MILLISECONDS in v5), `write(body)` (DM via the user),
-  `dm(force?)`, `presence()`, `fetch(force?)`.
+  `dm(force?)`, `presence(guildId)`, `fetch(force?)`.
 - Hierarchy gates (all async, parallel-fetch internally): `manageable(force?)`, `bannable(force?)`,
   `kickable(force?)`, `moderatable(force?)`. `bannable`/`kickable` = manageable AND bot has the perm;
   `moderatable` = target is NOT admin AND manageable AND bot has `KickMembers`.

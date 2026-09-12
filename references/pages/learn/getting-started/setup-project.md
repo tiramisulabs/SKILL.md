@@ -4,7 +4,7 @@ Original source URL: https://seyfert-web-git-seyfert-v5-tiramisulabs.vercel.app/
 
 Coverage reference: setup-runtime.md
 
-Verification status: Source-verified (core, seyfert@5.0.0) + external HTTP adapter package
+Verification status: Source-verified (core, published seyfert@5.1.0 tarball) + external HTTP adapter package
 
 ## Page Summary
 
@@ -210,7 +210,7 @@ BOT_PUBLIC_KEY=...
 
 ## Source Anchors
 
-- package.json (name "seyfert", version 5.0.0, root export ./lib/index)
+- published package metadata (name "seyfert", version 5.1.0, root entry ./lib/index)
 
 ## Agent Guidance
 
