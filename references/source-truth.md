@@ -15,6 +15,8 @@ For **core** APIs, Seyfert source wins over docs. For official `@slipher/*` pack
 
 This skill targets **Seyfert v5**, with `seyfert@5.1.0` as its stable baseline. A target project's installed package remains authoritative for that project. If it differs from 5.1.0, verify version-sensitive signatures and behavior from its declarations/source before applying this guidance.
 
+Guidance marked **Seyfert ≥ 6.2.0** (Overflow Menus and Menu Action Items, Collapsibles, Color Pickers, Thumbnail sizes, `getColor`, the `'MenuActionItem'` component type) was verified against Seyfert source at `f6bf94b` and the `chore/release-6.2.0` bump. It does not exist in earlier packages; check the installed version before using it.
+
 ### Stable baseline — `seyfert@5.1.0`
 
 Verified on 2026-09-12 from npm metadata and the published tarball: npm `latest` is **`5.1.0`**, the repository is `https://github.com/tiramisulabs/seyfert.git`, and the separate `dev` tag is `5.1.1-dev-*`. The 5.1.0 package records `gitHead` `c10695d24dfc6d5ad7b80d7b6dba36627a185d85`. The earlier skill snapshot at `97bae35` supplied most of this guidance; the published tarball defines the release boundary below.

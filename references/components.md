@@ -7,10 +7,11 @@ v5 deltas that bite here: `ComponentContext.editResponse` REMOVED (use `editOrRe
 
 ## Classic builders (ActionRow + children)
 
-A message holds up to 5 `ActionRow`s; a row holds up to 5 buttons OR one select menu (never mixed).
+A message holds up to 5 `ActionRow`s; a row holds up to 5 buttons OR one select menu (never mixed). Seyfert ≥ 6.2.0: up to 5 buttons and Overflow Menus combined, still never with a select.
 
 - `ActionRow<T extends ActionBuilderComponents>` (`Button | BuilderSelectMenus`): `.setComponents(...RestOrArray<T>)` (replace), `.addComponents(...RestOrArray<T>)` (append). Both take an array OR rest args. Type the row: `new ActionRow<Button>()`.
 - `Button`: `.setCustomId(id)`, `.setLabel(l)`, `.setStyle(ButtonStyle)`, `.setURL(url)`, `.setSKUId(id)`, `.setEmoji(EmojiResolvable)`, `.setDisabled(d=true)`. `setEmoji` THROWS `SeyfertError('INVALID_EMOJI')` if unresolvable. Link/SKU buttons have no `customId` (`ButtonLink = Omit<Button,'setCustomId'>`); `ButtonStyle.Link` needs `setURL`, `ButtonStyle.Premium` needs `setSKUId`.
+- `OverflowMenu` (Seyfert ≥ 6.2.0; also a v2 `Section` accessory): a button opening up to 8 `MenuActionItem`s in 1–8 groups. `.addItems(...items)` (headerless: appends to the trailing UNLABELED group, else creates one), `.addGroups/.setGroups(...OverflowMenuGroup)` (`OverflowMenuGroup`: `.setLabel(l?)`, `.addComponents/.setComponents(...MenuActionItem)`), `.setId`. `toJSON()` THROWS `INVALID_OPTIONS_LENGTH` on 0 or >8 groups, an EMPTY group, or >8 items total. `MenuActionItem`: `.setCustomId`, `.setLabel`, `.setDescription`, `.setEmoji`, `.setDisabled`, `.setStyle(MenuActionItemStyle.Default|Danger|Link)`, `.setURL(url)` — `setURL` ALSO sets `style: Link` (Discord requires it). Link items send NO interaction.
 - Select menus (`BuilderSelectMenus`): `StringSelectMenu`, `UserSelectMenu`, `RoleSelectMenu`, `ChannelSelectMenu`, `MentionableSelectMenu`. Base: `.setCustomId`, `.setPlaceholder`, `.setValuesLength({max,min})`, `.setDisabled`, `.setRequired` (required matters in modals).
   - `StringSelectMenu<Value extends string = string>`: `.addOption(...)/.setOptions(...)` take `StringSelectOption` instances OR raw `APISelectMenuOption` (rest-or-array). A typed `StringSelectMenu<'a'|'b'>` rejects raw values outside the union.
   - `StringSelectOption`: `.setLabel/.setValue/.setDescription/.setDefault/.setEmoji` (or `new StringSelectOption({ label, value })`). `toJSON()` THROWS if label/value unset.
@@ -34,7 +35,7 @@ await ctx.write({ content: 'Confirm?', components: [buttons, channels] });
 
 `src/components/componentcommand.ts`. File-based: `export default` a class in the configured `components` dir (config `locations.components`). Survives restarts (unlike collectors). Programmatic: `client.components.set([...])`.
 
-- `abstract componentType: keyof ContextComponentCommandInteractionMap` — `'Button' | 'StringSelect' | 'UserSelect' | 'RoleSelect' | 'MentionableSelect' | 'ChannelSelect'` (SINGULAR `'Button'`). Use `componentType = 'Button' as const`.
+- `abstract componentType: keyof ContextComponentCommandInteractionMap` — `'Button' | 'StringSelect' | 'UserSelect' | 'RoleSelect' | 'MentionableSelect' | 'ChannelSelect'` (SINGULAR `'Button'`), plus `'MenuActionItem'` from Seyfert 6.2.0 (Overflow Menu item clicks; `ctx.interaction` is `MenuActionItemInteraction`, guard `ctx.isMenuActionItem()`). Before 6.2.0 those clicks arrived as a plain `BaseInteraction` and reached no handler. Use `componentType = 'Button' as const`.
 - `customId?: string | RegExp` — declarative match. `_filter` checks customId FIRST via internal `matchesCustomId` (`src/components/customId.ts:3-8`; NOT root-exported): string -> `===`, RegExp without `/g`/`/y` -> `.test()`, RegExp with `global` or `sticky` -> `value.search(re)`, which saves and restores `lastIndex`. A stateful (`/g`, `/y`) customId RegExp therefore returns the SAME verdict on every interaction — matching whenever the pattern occurs in the customId — instead of alternating hit/miss; a `/y` pattern is anchored at index 0. Then optional `filter?(ctx): boolean | Promise<boolean>`. With neither, matches EVERY interaction of that type (footgun).
 - `abstract run(ctx)`. `middlewares: readonly (...)[] = []` (readonly — no `.push`). Hooks: `onBeforeMiddlewares`, `onAfterRun(ctx, error)`, `onRunError(ctx, error)`, `onMiddlewaresError(ctx, error, metadata)`, `onInternalError(client, component, error?)`.
 - Engine (`handler.ts executeComponent`) runs EVERY loaded handler whose type+filter match (no early `break`) — keep customIds specific to avoid double-handling. The file MUST `export default` the class or it is skipped with a warning.
@@ -109,13 +110,14 @@ export const isAdmin = createMiddleware<void>(({ context, next, stop }) => {
 
 ## Modals
 
-Modal top level accepts ONLY `Label | TextDisplay` (`ModalBuilderComponents`). Every INTERACTIVE component (TextInput, any select menu, FileUpload, Checkbox, CheckboxGroup, RadioGroup) MUST be wrapped in its own `Label`. v5 modals do NOT use `ActionRow` — a raw input or `ActionRow<TextInput>` in a modal is a type error.
+Modal top level accepts ONLY `Label | TextDisplay` (`ModalBuilderComponents`). Every INTERACTIVE component (TextInput, any select menu, FileUpload, Checkbox, CheckboxGroup, RadioGroup, ColorPicker ≥ 6.2.0) MUST be wrapped in its own `Label`. v5 modals do NOT use `ActionRow` — a raw input or `ActionRow<TextInput>` in a modal is a type error.
 
 - `Modal`: `.setTitle(t)` + `.setCustomId(id)` (both required — `toJSON()` THROWS `MISSING_MODAL_TITLE`/`MISSING_MODAL_CUSTOM_ID`). `.setComponents(arr: ModalBuilderComponents[])` takes a SINGLE array (NOT rest); `.addComponents(...)` is rest-or-array. `.run(cb)` registers an inline submit callback keyed by user id (default expiry 10 min; Discord emits no cancel event).
-- `Label`: `.setLabel`, `.setDescription`, `.setComponent(one)` — holds exactly ONE component (`LabelBuilderComponents = TextInput | BuilderSelectMenus | FileUpload | Checkbox | CheckboxGroup | RadioGroup`). `toJSON()` THROWS `MISSING_COMPONENT`.
+- `Label`: `.setLabel`, `.setDescription`, `.setComponent(one)` — holds exactly ONE component (`LabelBuilderComponents = TextInput | BuilderSelectMenus | FileUpload | Checkbox | CheckboxGroup | RadioGroup`, plus `ColorPicker` from 6.2.0). `toJSON()` THROWS `MISSING_COMPONENT`.
 - `TextInput`: `.setCustomId`, `.setStyle(TextInputStyle.Short|Paragraph)`, `.setPlaceholder`, `.setLength({max,min})`, `.setValue`, `.setRequired`.
 - `FileUpload`: `.setCustomId`, `.setId(n)`, `.setMinValues`, `.setMaxValues`, `.setRequired`, `.setFileTypes(...RestOrArray<FileUploadType>)` — restricts accepted uploads declaratively instead of validating inside `run` (`src/builders/FileUpload.ts:65-68`). `FileUploadType` is a media group (`'audio' | 'image' | 'video'`) or a dot-prefixed extension literal such as `'.pdf'`; max 10 entries, enforced by Discord not Seyfert (`src/types/payloads/components.ts:629`).
 - `Checkbox`: `.setCustomId`, `.setId`, `.setDefault(bool)`. `CheckboxGroup`/`RadioGroup`: `.setCustomId`, `.setId`, `.setOptions/.addOptions` (`CheckboxGroupOption`/`RadioGroupOption` with `.setLabel/.setValue/.setDescription/.setDefault`), `.setRequired`; CheckboxGroup also `.setSelectionLimit({max,min})`. Both THROW `INVALID_OPTIONS_LENGTH` unless 2–10 options. `RadioGroupOption.toJSON()` also throws on missing label/value; `CheckboxGroupOption` does not.
+- `ColorPicker` (Seyfert ≥ 6.2.0): `.setCustomId`, `.setId`, `.setRequired(bool)` (Discord default `true`), `.setDefault(ColorResolvable | undefined)` (resolved to an RGB integer).
 - `TextDisplay`: `.setContent(string)`, `.setId(n)` (top-level static text; method is `setContent`, NOT `content`).
 
 ```ts
@@ -130,7 +132,8 @@ await ctx.modal(modal);
 
 ### ModalCommand + ModalContext
 `src/components/modalcommand.ts` — `customId?: string | RegExp` and/or `filter?`, `abstract run(ctx: ModalContext)`, same hooks (`onInternalError(client, modal, error?)`). Value readers on `ModalContext` keyed by the WRAPPED component's customId (NOT the Label's):
-- `getInputValue(id, required?)` -> `string | string[] | undefined` (array for value-array components — narrow before string use).
+- `getInputValue(id, required?)` -> `string | string[] | undefined` (array for value-array components — narrow before string use). From 6.2.0 it SKIPS color pickers (use `getColor`) and returns `false` for an unchecked Checkbox instead of throwing when required (the declared type still says `string | string[]`; prefer `getCheckbox`).
+- `getColor(id, required?)` (≥ 6.2.0) -> RGB `number`, or `undefined` for an optional picker left empty; `required: true` throws when missing OR empty. Black is `0` — compare with `undefined`, never truthiness.
 - `getRadioValues(id,req?)`->`string`, `getCheckboxValues`->`string[]`, `getCheckbox`->`boolean`, `getFiles(customId)`->`Attachment[]` — only THAT component's own uploads, not every attachment resolved on the modal (`src/structures/Interaction.ts:1052-1060`); `getUsers/getRoles/getMentionables`->resolved arrays, `getChannels`->`ResolvedChannel[]` (`src/structures/Interaction.ts:913-915`, `src/components/modalcontext.ts:72-74`).
 - All throw `SeyfertError('INTERNAL_ERROR')` when `required:true` and absent. ModalContext also has `write/editOrReply/deferReply/update/deferUpdate/editResponse(STILL EXISTS)/followup/t/author/member/guildId/inGuild()`.
 
@@ -177,7 +180,7 @@ export default class ReportHandler extends ModalCommand {
 `message.createComponentCollector(options?)` (`src/components/handler.ts`). Lives ONLY in the creating process — dies on restart, not cross-shard/worker. For durable flows use `ComponentCommand` with encoded customId state. One collector per message id (re-creating overwrites).
 
 Options (`ListenerOptions`): `timeout?` (absolute ms), `idle?` (inactivity ms, reset per matched+filtered interaction), `filter?(i)`, `onPass?(i)` (filter rejected — ack other users here), `onStop?(reason, refresh)`, `onError?(i, err, stop, refresh)` (callback threw; logged if absent).
-Result: `run<T>(customId, cb)`, `stop(reason?)`, `waitFor<T>(customId, timeout?)` -> `Promise<T|null>`, `resetTimeouts()`.
+Result: `run<T>(customId, cb)`, `stop(reason?)`, `waitFor<T>(customId, timeout?)` -> `Promise<T|null>`, `resetTimeouts()`. Overflow Menu item clicks (≥ 6.2.0) are collected the same way: `run<MenuActionItemInteraction>('kick', i => ...)`; Link items never arrive.
 - `customId` accepts `string | string[] | RegExp` — string = `===`, array = `includes` (`src/components/handler.ts:77-80`), RegExp without `/g`/`/y` = `.test()`, RegExp with `global` or `sticky` = `String#search` (`lastIndex` saved and restored, so a stateful pattern returns the same verdict on every interaction instead of alternating hit/miss; `/y` anchors it at index 0). All of it goes through internal `matchesCustomId` (`src/components/customId.ts:3-8`). `run` callback is `(interaction, stop, refresh) => any`.
 - `onStop` reasons (`ComponentCollectorStopReason`, exported): `'idle' | 'timeout' | 'messageDelete' | 'channelDelete' | 'guildDelete' | (string&{})`. Two refresh semantics: `onStop`'s `refresh()` RE-CREATES the collector (resurrect after idle/timeout); the `run` callback's `refresh()` only resets timers.
 
@@ -272,10 +275,11 @@ export default createEvent({
 ## Components v2
 
 Composable layout builders; MUST set `flags: MessageFlags.IsComponentsV2` (`1 << 15`) on EVERY send AND edit — Seyfert never auto-applies it; drop it on an edit and Discord rejects. A v2 message cannot also carry top-level `content`/`embeds`/`poll`/`stickers` — all text goes in `TextDisplay` (markdown works). All root exports.
-- `Container`: `.addComponents/.setComponents(...RestOrArray)` children = `ActionRow | TextDisplay | Section | MediaGallery | Separator | File` (a bare `Button` must be wrapped in `ActionRow` or used as a Section accessory). `.setColor(ColorResolvable)` (-> accent_color; `resolveColor` THROWS on malformed `#hex`), `.setSpoiler`, `.setId`.
-- `Section<Ac extends Button | Thumbnail>`: `.addComponents/.setComponents(...TextDisplay)` (TextDisplay children only, 1–3) + `.setAccessory(Button | Thumbnail)`. `toJSON()` THROWS `MISSING_ACCESSORY` if none.
+- `Container`: `.addComponents/.setComponents(...RestOrArray)` children = `ActionRow | TextDisplay | Section | MediaGallery | Separator | File` (+ `Collapsible` from 6.2.0) (a bare `Button` must be wrapped in `ActionRow` or used as a Section accessory). `.setColor(ColorResolvable)` (-> accent_color; `resolveColor` THROWS on malformed `#hex`), `.setSpoiler`, `.setId`.
+- `Section<Ac extends Button | Thumbnail>` (`| OverflowMenu` from 6.2.0): `.addComponents/.setComponents(...TextDisplay)` (TextDisplay children only, 1–3) + `.setAccessory(Button | Thumbnail | OverflowMenu)`. `toJSON()` THROWS `MISSING_ACCESSORY` if none.
 - `TextDisplay`: `.setContent(string)`, `.setId`.
-- `Thumbnail`: `.setMedia(url)` (NOT `setURL`), `.setDescription`, `.setSpoiler`, `.setId`.
+- `Thumbnail`: `.setMedia(url)` (NOT `setURL`), `.setDescription`, `.setSpoiler`, `.setId`, `.setSize(ThumbnailSize)` (≥ 6.2.0: `LargeResponsive` default, `Large`, `MediumResponsive`, `Medium`, `Small`; responsive sizes shrink on narrow layouts).
+- `Collapsible` (≥ 6.2.0): top level or inside a `Container`, NEVER inside another Collapsible. `.addItems/.setItems(...CollapsibleItem)` (1–10), `.setId`. `CollapsibleItem`: `.setLabel`/`.setDescription` (plain text, no markdown), `.setExpanded(e=true)`, `.addComponents/.setComponents(...)` children = `ActionRow | Section | TextDisplay | MediaGallery | File | Separator`. Expand/collapse is client-side only — no interaction. Seyfert does not validate the item count; Discord does.
 - `MediaGallery`: `.addItems/.setItems(...MediaGalleryItem)`, `.setId`. `MediaGalleryItem` (plain class, no setId): `.setMedia(url)`, `.setDescription`, `.setSpoiler`; `toJSON()` THROWS `MISSING_MEDIA`.
 - `Separator`: `.setSpacing(Spacing)`, `.setDivider(d=false)`, `.setId`. `Spacing` enum has ONLY `Small=1`, `Large=2` (no `None`/`Medium`).
 - `File`: `.setMedia(url)` (use `attachment://name`), `.setSpoiler`, `.setId`. Reference uploads with a matching `AttachmentBuilder` in `files:[...]`.
@@ -310,5 +314,7 @@ await ctx.update({ components: [container], flags: MessageFlags.IsComponentsV2 }
 - Response method matches intent: `update`/`deferUpdate` for source message, `write`/`deferReply` for new reply; exactly one ack.
 - Collectors: set `idle`/`timeout`; not durable across restarts/workers; one per message id. `filter`+`onPass`; `refresh()` (onStop re-creates, run-cb resets timers); `waitFor` -> `null` on timeout. Strip components on stop.
 - Polls: `setQuestion` takes `{text}` not a string; `setDuration` is HOURS; ≤10 answers; add poll intents; pass the `PollBuilder` instance to `poll`. `endPoll()` (Message) vs `end()` (Poll). Answer ids 1-based.
+- Overflow Menus (≥ 6.2.0): items ≤8 total, no empty groups, never next to a select; Link items via `setURL` (no handler). Handle clicks with `componentType = 'MenuActionItem'`.
+- Color pickers (≥ 6.2.0): inside a `Label`; read with `getColor` and test `!== undefined` (black is `0`).
 - Components v2: ALWAYS `flags: MessageFlags.IsComponentsV2` on send AND edit; no top-level content/embeds/poll. `Spacing` only `Small`/`Large`. `Thumbnail.setMedia` (not setURL). Wrap bare buttons in `ActionRow`.
 - THROW-on-serialize guards before send: missing emoji, missing option label/value, RadioGroup/CheckboxGroup 2–10 options, missing modal title/customId, Label without component, missing poll question/answers, Section accessory, MediaGalleryItem media, malformed `#hex`.

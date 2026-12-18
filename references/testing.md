@@ -188,7 +188,9 @@ String select: `bot.selectMenu('settings/theme', ['dark'])`. Build menus with v5
 `setOptions(a, b)` (NOT an array). Use `interaction.update(body)` to edit the source message in
 place vs `write(body)` for a new reply. Entity selects need
 `bot.selectMenu('id', [role.id], { source, componentType: 'role' })` (ids auto-resolve against
-seeded world). Target another message via `{ source: msg | id }`. **v5: `ComponentContext` has NO
+seeded world). Target another message via `{ source: msg | id }`. Overflow Menu items: `bot.clickMenuItem('kick')`
+(`@slipher/testing` ≥ 2.1.0, bot on Seyfert ≥ 6.2.0) finds the item wherever it is nested (row, Section accessory,
+Container, Collapsible) and refuses Link/disabled items. **v5: `ComponentContext` has NO
 `editResponse`** — use `editOrReply(body, true)` or `update(...)`; it gained `ctx.message` getter and
 `isButton()` reads `interaction.componentType`.
 
@@ -236,7 +238,8 @@ export default class NicknameModal extends ModalCommand {
 
 Gotchas: keep the **same `user`** across opener + `fillModal`, or the submit won't correlate and it
 hangs (`waitFor` uses REAL timers). `fillModal` keys = the **inner component** customIds (text →
-string, select/channel/role/user → array, checkbox → bool/array); read with the matching accessor.
+string, select/channel/role/user → array, checkbox → bool/array, color picker → RGB integer in
+`@slipher/testing` ≥ 2.1.0); read with the matching accessor.
 Awaiting an opener without `.fillModal`/`.timeoutModal` fails loud by design. `waitFor` only arms
 when `> 0`. `ctx.modal(...)` on a prefix/no-interaction context throws `CANNOT_USE_MODAL`
 ("Cannot use modal without an interaction.") — modals are interaction-only. `ModalContext` (unlike

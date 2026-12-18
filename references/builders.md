@@ -18,6 +18,9 @@ import {
   Modal, TextInput, TextInputStyle, Label, FileUpload, Checkbox, CheckboxGroup,
   CheckboxGroupOption, RadioGroup, RadioGroupOption,
   Container, Section, TextDisplay, Thumbnail, MediaGallery, MediaGalleryItem,
+  // Seyfert ≥ 6.2.0:
+  OverflowMenu, OverflowMenuGroup, MenuActionItem, MenuActionItemStyle,
+  Collapsible, CollapsibleItem, ColorPicker, ThumbnailSize,
   Separator, File, Spacing, TimestampStyle, HeadingLevel, EmbedColors,
   ComponentType, MessageFlags,
 } from 'seyfert';
@@ -55,7 +58,7 @@ await ctx.write({ embeds: [embed] });
 ## Classic interactive components
 
 **ActionRow** — `src/builders/ActionRow.ts`. `new ActionRow<T>(data?)`. Holds up to 5 buttons OR ONE select
-menu; cannot nest rows; a message accepts up to 5 rows. `.setComponents(...RestOrArray)` replaces,
+menu (≥ 6.2.0: up to 5 buttons and `OverflowMenu`s combined, never with a select); cannot nest rows; a message accepts up to 5 rows. `.setComponents(...RestOrArray)` replaces,
 `.addComponents(...RestOrArray)` appends (both accept array or rest args). Type it: `new ActionRow<Button>()`.
 
 **Rebuilding an EXISTING message's row (disable/toggle buttons after a click).** A very common component-handler
@@ -108,6 +111,26 @@ const menu = new ActionRow<StringSelectMenu>().setComponents(
 await ctx.write({ components: [row, menu] });
 ```
 
+**OverflowMenu** (Seyfert ≥ 6.2.0) — `src/builders/OverflowMenu.ts`. Goes in an `ActionRow` with buttons or as a
+`Section` accessory. `.addItems(...MenuActionItem)` adds headerless items (trailing unlabeled group, else a new
+one); `.addGroups(...OverflowMenuGroup)` for labeled groups. `toJSON()` THROWS `INVALID_OPTIONS_LENGTH` on 0 or >8
+groups, an empty group, or >8 items total. `MenuActionItem.setURL(url)` also sets `MenuActionItemStyle.Link`.
+
+```ts
+const row = new ActionRow<Button | OverflowMenu>().addComponents(
+  new Button().setCustomId('mute').setLabel('Mute').setStyle(ButtonStyle.Primary),
+  new OverflowMenu()
+    .addItems(new MenuActionItem().setURL('https://example.com/history').setLabel('History'))
+    .addGroups(
+      new OverflowMenuGroup().setLabel('Moderation').addComponents(
+        new MenuActionItem().setCustomId('kick').setLabel('Kick'),
+        new MenuActionItem().setCustomId('ban').setLabel('Ban').setStyle(MenuActionItemStyle.Danger),
+      ),
+    ),
+);
+await ctx.write({ components: [row] });
+```
+
 ## Modals — `src/builders/Modal.ts`
 
 `Modal` is a plain class (not a component builder). `.setCustomId(id)`, `.setTitle(t)`,
@@ -116,7 +139,7 @@ await ctx.write({ components: [row, menu] });
 
 Modern (v5) modals wrap each input in a `Label` (`src/builders/Label.ts`): `.setLabel(text)`,
 `.setDescription(d)`, `.setComponent(child)` where child ∈ `TextInput | select menus | FileUpload |
-Checkbox | CheckboxGroup | RadioGroup`. `Label.toJSON()` THROWS `MISSING_COMPONENT` if no component set.
+Checkbox | CheckboxGroup | RadioGroup` (+ `ColorPicker` ≥ 6.2.0). `Label.toJSON()` THROWS `MISSING_COMPONENT` if no component set.
 
 `TextInput`: `.setCustomId(id)`, `.setStyle(TextInputStyle.Short|Paragraph)`, `.setPlaceholder(p)`,
 `.setLength({ max, min })`, `.setValue(v)`, `.setRequired(r=true)`.
@@ -124,6 +147,8 @@ Checkbox | CheckboxGroup | RadioGroup`. `Label.toJSON()` THROWS `MISSING_COMPONE
 Modal-only inputs:
 - `FileUpload`: `setCustomId`, `setMinValues`, `setMaxValues`, `setRequired`, `setId`, `setFileTypes(...RestOrArray<FileUploadType>)` — writes `data.file_types` (`src/builders/FileUpload.ts:65-68`). `FileUploadType` is a media group (`'audio' | 'image' | 'video'`) or a dot-prefixed extension template literal such as `'.pdf'` (`src/types/payloads/components.ts:629`); the 10-entry cap is enforced by Discord, not Seyfert.
 - `Checkbox`: `setCustomId`, `setDefault(bool)`, `setId` (no `setRequired`).
+- `ColorPicker` (≥ 6.2.0): `setCustomId`, `setRequired(bool)`, `setDefault(ColorResolvable | undefined)`, `setId`. Read the
+  submitted RGB integer with `getColor(customId)`.
 - `CheckboxGroup`: `setCustomId`, `setOptions`/`addOptions(...RestOrArray<CheckboxGroupOption>)`,
   `setSelectionLimit({ max, min })`, `setRequired(bool)`, `setId`. `.toJSON()` THROWS
   `INVALID_OPTIONS_LENGTH` unless 2–10 options.
@@ -153,12 +178,16 @@ REQUIRE `flags: MessageFlags.IsComponentsV2` (`1 << 15`) on EVERY send AND every
 NEVER auto-applies it, and a v2 message cannot also carry top-level `content`/`embeds`/`poll`/`stickers`
 (move all text into `TextDisplay`). All extend `BaseComponentBuilder`; each adds its own `setId(n)`.
 - `Container`: `.addComponents/.setComponents(...)` children = `ActionRow | TextDisplay | Section |
-  MediaGallery | Separator | File`; `.setColor(ColorResolvable)` (accent), `.setSpoiler(s=true)`, `.setId(n)`.
+  MediaGallery | Separator | File` (+ `Collapsible` ≥ 6.2.0); `.setColor(ColorResolvable)` (accent), `.setSpoiler(s=true)`, `.setId(n)`.
   Does NOT accept a bare `Button` — wrap buttons in an `ActionRow`.
-- `Section<Button|Thumbnail>`: `.addComponents(...TextDisplay)`/`.setComponents(...)`, `.setAccessory(Button|Thumbnail)`.
+- `Section<Button|Thumbnail>`: `.addComponents(...TextDisplay)`/`.setComponents(...)`, `.setAccessory(Button|Thumbnail)`
+  (`| OverflowMenu` ≥ 6.2.0).
   `.toJSON()` THROWS `MISSING_ACCESSORY` if no accessory.
 - `TextDisplay`: `.setContent(string)` (markdown, incl. `##` headings / `-#` small text), `.setId(n)`.
-- `Thumbnail`: `.setMedia(url)`, `.setDescription(d)`, `.setSpoiler(s=true)`, `.setId(n)`.
+- `Thumbnail`: `.setMedia(url)`, `.setDescription(d)`, `.setSpoiler(s=true)`, `.setId(n)`, `.setSize(ThumbnailSize)` (≥ 6.2.0).
+- `Collapsible` (≥ 6.2.0): `.addItems/.setItems(...CollapsibleItem)`, `.setId(n)`; top level or in a `Container`, never
+  nested. `CollapsibleItem`: `.setLabel`, `.setDescription`, `.setExpanded(e=true)`, `.addComponents(...)` with
+  `ActionRow | Section | TextDisplay | MediaGallery | File | Separator`. No interaction on expand/collapse.
 - `MediaGallery`: `.addItems/.setItems(...MediaGalleryItem)`, `.setId(n)`.
   `MediaGalleryItem` (plain class, NO setId): `.setMedia(url)`, `.setDescription(d)`, `.setSpoiler(s=true)`;
   `.toJSON()` THROWS `MISSING_MEDIA`.
